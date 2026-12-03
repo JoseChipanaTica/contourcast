@@ -1,0 +1,49 @@
+@AGENTS.md
+
+# Contourcast
+
+Drop in a GPX track → narrated 3D flyover. Brief: `IDEA.md`. Build order: `PLAN.md`.
+
+**North star:** the camera dives into terrain, flies the glowing route, captions pop at the right
+moments, and the elevation profile fills in sync. When choosing between two things, pick the one
+that makes that moment better.
+
+## Commands
+
+- `bun dev` — dev server on :3000
+- `bun test` — unit tests (analysis core in `src/lib/**/*.test.ts`)
+- `bun run lint` / `bunx tsc --noEmit` — lint and typecheck
+- `bun run build` — production build
+
+## Architecture
+
+- `src/lib/` — pure, framework-free TypeScript. GPX parsing, resampling, segment detection,
+  template captions, camera math. No DOM/MapLibre imports here so `bun test` can run it.
+- `src/components/` — client components. `Flyover.tsx` owns the MapLibre map and the animation
+  loop; it is loaded with `next/dynamic({ ssr: false })` from a client component.
+- `src/app/api/captions/route.ts` — the only server code. Sends compact segment stats (never the
+  raw track) to Claude and returns structured captions. Must degrade gracefully with no key.
+- Data flow: GPX text → `parseGpx` → `buildProfile` (20 m resample, smoothed) → `detectSegments`
+  → `templateCaptions` (instant) → `/api/captions` (upgrades text in place by cue id).
+
+## Conventions
+
+- Distances in metres, elevations in metres, coordinates `[lng, lat]` (GeoJSON order).
+- The animation loop must not trigger React re-renders per frame — update the map and the profile
+  imperatively through refs; React state is for things that change a few times per flyover.
+- Tile sources are keyless (AWS Terrarium DEM, Esri World Imagery). Keep attribution visible.
+- Claude model: `claude-opus-5-5` via `@anthropic-ai/sdk`, structured output with zod.
+  `ANTHROPIC_API_KEY` lives in `.env.local` (never commit it).
+- Keep analysis thresholds as named constants at the top of `segments.ts` — they get tuned a lot.
+
+## Gotchas (learned the hard way)
+
+- MapLibre v6 locates its web worker next to its own module URL, which bundling breaks. `bun dev`/`bun run build`
+  copy it to `public/vendor/` (`scripts/copy-maplibre-worker.mjs`) and `Stage.tsx` calls `setWorkerUrl`.
+- `maplibre-gl.css` sets `.maplibregl-map { position: relative }`, which beats Tailwind classes on the map
+  container — size the container with an inline style or the canvas collapses to 300 px.
+- The camera is a planned drone (`cameraRig` / `planCameraAltitudes` in `src/lib/camera.ts`), aimed with
+  `map.calculateCameraOptionsFromTo`. Altitudes are multiplied by the terrain exaggeration in `Stage.tsx`.
+- Recording needs `preserveDrawingBuffer: true` on the map canvas; Chrome only respects the bitrate with
+  `videoBitrateMode: "variable"`.
+- Headless check: Playwright Chromium with `--use-angle=metal` renders the terrain fine on macOS.

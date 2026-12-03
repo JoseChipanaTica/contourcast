@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Contourcast
 
-## Getting Started
+**Drop in any GPX track and get a narrated 3D flyover, with AI calling out the climbs, false summits and water stops.**
 
-First, run the development server:
+Turn a flat Strava line into a short cinematic trailer of your hike or run that you can share before or after a big trip.
+
+## Demo
+
+<!-- Replace with a real recording: open the app, click "Record video", then convert the clip to a GIF
+     (e.g. `ffmpeg -i clip.mp4 -vf "fps=15,scale=960:-1" docs/demo.gif`). -->
+![Contourcast flying the Mount Whitney Trail](docs/demo.gif)
+
+*Mount Whitney Trail: the camera dives into the Sierra Nevada and follows the glowing route up the 99 switchbacks, with captions like "Brutal 300 m climb starts here", "False summit ahead" and "Last water for 6.9 km". Below the map, the elevation profile fills in as the camera moves.*
+
+## What it does
+
+- **3D flyover from a GPX file.** Drop a `.gpx` export from Strava, Garmin, Komoot or AllTrails onto the page. The camera starts with a view of the whole route, dives into real 3D terrain and follows the route like a drone, rising early to clear ridges.
+- **Finds the key moments on the route:** sustained climbs and descents, false summits (a top that dips before the climbing starts again), exposed sections with steep drop-offs beside the trail, and the gaps between water sources.
+- **Writes trail-briefing captions.** Each key moment gets a caption that appears just before the camera gets there, and the camera slows down while you read it. Claude rewrites the captions in a trail guide's voice using only the numbers it was given.
+- **Elevation profile synced with the camera.** Click or drag the profile to jump the camera anywhere on the route.
+- **Record a video.** One click replays the flyover and saves a 16:9 MP4 (WebM in browsers that can't record MP4), with the captions and profile included in the video.
+
+## Run it locally
+
+You need [Bun](https://bun.sh) (or Node.js 22+ with npm) and a modern desktop browser with WebGL.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
+git clone https://github.com/<your-username>/contourcast.git
+cd contourcast
+bun install
 bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000 and click **Try it with Mount Whitney**, or drop in your own GPX file. Opening http://localhost:3000/?sample starts the demo straight away.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**AI captions (optional).** Without an API key you get the built-in template captions. To have Claude write them:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+cp .env.example .env.local
+# then put your key from https://console.anthropic.com/ in .env.local
+```
 
-## Learn More
+Other commands: `bun test` (unit tests for the route analysis), `bun run lint`, `bun run build`.
 
-To learn more about Next.js, take a look at the following resources:
+## How it works
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. **Parse and resample.** The GPX is parsed in the browser and resampled every 20 m with [turf.js](https://turfjs.org). The elevation is smoothed so GPS jitter isn't counted as climbing.
+2. **Find the moments.** The route is split into climbs and descents wherever the elevation reverses by more than 40 m. A false summit is a local top on a climb with a real dip after it and more climbing still to come. Water waypoints are snapped onto the route to measure the dry stretches. Exposure is measured by sampling the terrain 20–40 m to each side of the trail.
+3. **Write captions.** Template captions are ready instantly. In parallel, a compact list of segment stats (never the raw track) goes to Claude, and the improved captions replace the templates as soon as they arrive. The flyover never waits for the AI.
+4. **Fly.** [MapLibre GL](https://maplibre.org) renders satellite imagery over 3D terrain. The flight path is planned ahead from the terrain data so the camera clears ridges.
+5. **Record.** Each frame, the map, captions and profile are painted onto one canvas, and `MediaRecorder` turns that canvas into a video.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Your GPX never leaves your browser. Only the summary stats are sent to write captions.
 
-## Deploy on Vercel
+## Credits
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- Satellite imagery © Esri, Maxar, Earthstar Geographics, via Esri World Imagery tiles.
+- Elevation data: [Mapzen / AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
+- Sample track geometry © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), regenerated with `node scripts/make-sample-gpx.mjs`.
+- Built with Next.js, MapLibre GL JS, turf.js and Claude.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The public tile services are fine for personal use and demos. Before running Contourcast as a public service, check each provider's terms or switch to your own tile host.
+
+## License
+
+Contourcast is open source under the [MIT License](LICENSE). You can use, modify and share it, including commercially, as long as you keep the copyright notice.

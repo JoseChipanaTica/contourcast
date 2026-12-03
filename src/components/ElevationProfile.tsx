@@ -1,0 +1,155 @@
+"use client";
+
+import { useId, useImperativeHandle, useMemo, useRef, type Ref } from "react";
+import { formatDistance } from "@/lib/captions";
+import { eleAt } from "@/lib/profile";
+import type { Cue, Profile, Segments } from "@/lib/types";
+import { CUE_STYLE } from "./theme";
+
+export interface ProfileHandle {
+  setProgress(d: number): void;
+}
+
+const W = 1000;
+const H = 100;
+const PAD_TOP = 8;
+
+export function ElevationProfile({
+  profile,
+  segments,
+  cues,
+  onSeek,
+  ref,
+}: {
+  profile: Profile;
+  segments: Segments;
+  cues: Cue[];
+  onSeek?: (d: number) => void;
+  ref?: Ref<ProfileHandle>;
+}) {
+  const clipId = useId();
+  const gradId = useId();
+  const clipRect = useRef<SVGRectElement>(null);
+  const cursor = useRef<HTMLDivElement>(null);
+  const dot = useRef<HTMLDivElement>(null);
+  const readout = useRef<HTMLSpanElement>(null);
+  const container = useRef<HTMLDivElement>(null);
+
+  const range = Math.max(profile.maxEle - profile.minEle, 30);
+  const x = (d: number) => (d / profile.total) * W;
+  const y = (e: number) => H - ((e - profile.minEle) / range) * (H - PAD_TOP);
+
+  const { area, line } = useMemo(() => {
+    const step = Math.max(1, Math.floor(profile.dist.length / 1200));
+    let l = "";
+    for (let i = 0; i < profile.dist.length; i += step) {
+      l += `${i === 0 ? "M" : "L"}${x(profile.dist[i]).toFixed(2)},${y(profile.ele[i]).toFixed(2)}`;
+    }
+    l += `L${W},${y(profile.ele[profile.ele.length - 1]).toFixed(2)}`;
+    return { line: l, area: `${l}L${W},${H}L0,${H}Z` };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile]);
+
+  useImperativeHandle(ref, () => ({
+    setProgress(d: number) {
+      const frac = Math.min(1, Math.max(0, d / profile.total));
+      clipRect.current?.setAttribute("width", `${frac * W}`);
+      const left = `${frac * 100}%`;
+      if (cursor.current) cursor.current.style.left = left;
+      if (dot.current) {
+        dot.current.style.left = left;
+        dot.current.style.top = `${(y(eleAt(profile, d)) / H) * 100}%`;
+      }
+      if (readout.current) {
+        readout.current.textContent = `${formatDistance(d)} · ${Math.round(eleAt(profile, d))} m`;
+      }
+    },
+  }));
+
+  const seekFromEvent = (e: React.PointerEvent) => {
+    if (!onSeek || !container.current) return;
+    const rect = container.current.getBoundingClientRect();
+    onSeek(((e.clientX - rect.left) / rect.width) * profile.total);
+  };
+
+  const kmTicks = useMemo(() => {
+    const target = profile.total / 6;
+    const nice = [500, 1000, 2000, 5000, 10_000, 20_000, 50_000].find((n) => n >= target) ?? 100_000;
+    const ticks: number[] = [];
+    for (let d = nice; d < profile.total - nice / 3; d += nice) ticks.push(d);
+    return ticks;
+  }, [profile.total]);
+
+  return (
+    <div className="relative h-full w-full select-none px-4 pb-6 pt-3 sm:px-6">
+      <div className="pointer-events-none absolute left-4 top-1 z-10 flex gap-3 font-mono text-[11px] text-white/55 sm:left-6">
+        <span>{Math.round(profile.maxEle)} m</span>
+        <span ref={readout} className="text-white/90" />
+      </div>
+      <div
+        ref={container}
+        className="relative h-full w-full cursor-crosshair"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          seekFromEvent(e);
+        }}
+        onPointerMove={(e) => e.buttons === 1 && seekFromEvent(e)}
+      >
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+          <defs>
+            <clipPath id={clipId}>
+              <rect ref={clipRect} x="0" y="-10" width="0" height={H + 20} />
+            </clipPath>
+            <linearGradient id={gradId} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="#ffb347" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="#ff7a45" stopOpacity="0.1" />
+            </linearGradient>
+          </defs>
+          {segments.climbs.map((c) => (
+            <rect key={c.id} x={x(c.start)} width={x(c.end) - x(c.start)} y="0" height={H} fill="#ff7a45" opacity="0.08" />
+          ))}
+          {segments.descents.map((c) => (
+            <rect key={c.id} x={x(c.start)} width={x(c.end) - x(c.start)} y="0" height={H} fill="#4cc3ff" opacity="0.07" />
+          ))}
+          {segments.exposure.map((c) => (
+            <rect key={c.id} x={x(c.start)} width={Math.max(2, x(c.end) - x(c.start))} y={H - 4} height="4" fill="#ff4d6d" />
+          ))}
+          <path d={area} fill="white" opacity="0.06" />
+          <path d={line} fill="none" stroke="white" strokeOpacity="0.3" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
+          <g clipPath={`url(#${clipId})`}>
+            <path d={area} fill={`url(#${gradId})`} />
+            <path d={line} fill="none" stroke="#fff4d6" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          </g>
+        </svg>
+
+        {cues
+          .filter((c) => c.kind !== "start")
+          .map((c) => (
+            <div
+              key={c.id}
+              title={c.text}
+              className="pointer-events-none absolute -translate-x-1/2"
+              style={{ left: `${(c.at / profile.total) * 100}%`, top: `${(y(eleAt(profile, c.at)) / H) * 100}%` }}
+            >
+              <div className="h-2 w-2 -translate-y-1/2 rotate-45 ring-1 ring-black/40" style={{ background: CUE_STYLE[c.kind].color }} />
+            </div>
+          ))}
+
+        <div ref={cursor} className="pointer-events-none absolute inset-y-0 w-px bg-white/60" style={{ left: 0 }} />
+        <div
+          ref={dot}
+          className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_12px_4px_rgba(255,179,71,0.8)]"
+          style={{ left: 0, top: "100%" }}
+        />
+
+        <div className="pointer-events-none absolute inset-x-0 top-full mt-1.5 font-mono text-[10px] text-white/40">
+          {kmTicks.map((d) => (
+            <span key={d} className="absolute -translate-x-1/2" style={{ left: `${(d / profile.total) * 100}%` }}>
+              {formatDistance(d)}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
