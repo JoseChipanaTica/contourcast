@@ -69,10 +69,6 @@ export default async function Home() {
       <main>
         <section className="hero-sky overflow-hidden pb-10 pt-[clamp(28px,5vw,64px)]">
           <div className="mx-auto flex max-w-[1240px] flex-col items-center gap-5 px-4 text-center sm:px-6">
-            <span className="inline-flex items-center gap-2 rounded-full border border-line-2 bg-pill py-1.5 pl-2 pr-3.5 text-[13px] text-muted">
-              <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-lime text-[10px] text-lime-ink">✓</span>
-              Open source · MIT · runs in your browser
-            </span>
             <h1 className="text-balance font-display text-[clamp(44px,7.4vw,104px)] font-extrabold leading-[0.95] tracking-[-0.035em]">
               Fly your <span className="text-ember">GPX.</span>
               <br />
