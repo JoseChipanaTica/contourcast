@@ -3,7 +3,7 @@
 import type { ExpressionSpecification, SkySpecification, StyleSpecification } from "@maplibre/maplibre-gl-style-spec";
 import { getVersion, LngLat, Map as MapLibreMap, Marker, setWorkerUrl, type CameraOptions } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import type { AnalyzedTrack } from "@/lib/analyze";
 import { DEFAULT_CAMERA, flightSeconds, headingAt, lerpAngle, offset, smoothing, type CameraStyle } from "@/lib/camera";
 import { distanceAtElapsed, elapsedHoursAt, formatHours, movingHours, seriesAt } from "@/lib/effort";
@@ -16,6 +16,7 @@ import { narrationFor } from "@/lib/narration";
 import { cumulativeGain, eleAt, pointAt } from "@/lib/profile";
 import type { Cue } from "@/lib/types";
 import { CaptionCard } from "./CaptionCard";
+import { PhotoPrint } from "./PhotoPrint";
 import { CaptionEditor, type CaptionEdits } from "./CaptionEditor";
 import { TitleCard } from "./TitleCard";
 import { Rail } from "./Rail";
@@ -160,6 +161,7 @@ export default function Stage({
   onShare,
   language,
   onLanguage,
+  cameraAtRef,
 }: {
   track: AnalyzedTrack;
   cues: Cue[];
@@ -172,6 +174,8 @@ export default function Stage({
   /** What the captions and narration are written in. */
   language: LanguageCode;
   onLanguage: (code: LanguageCode) => void;
+  /** Filled with a getter for the camera's distance along the route, for things added mid-flyover. */
+  cameraAtRef?: RefObject<() => number>;
 }) {
   const { profile } = track;
   const mapEl = useRef<HTMLDivElement>(null);
@@ -310,6 +314,8 @@ export default function Stage({
   const lineFor = useCallback((cue: Cue): [string, LanguageCode] => {
     const { language: lang, aiStatus: ai } = langRef.current;
     if (cue.narration) return [cue.narration, lang];
+    // A photo says its title; the time and distance under it are for reading.
+    if (cue.kind === "photo") return [narrationFor({ text: cue.text }), lang];
     return [narrationFor(cue), ai === "claude" || cue.kind === "note" ? lang : "en"];
   }, []);
 
@@ -776,6 +782,35 @@ export default function Stage({
     return () => window.removeEventListener("keydown", onKey);
   }, [togglePlay, replay]);
 
+  useEffect(() => {
+    if (cameraAtRef) cameraAtRef.current = () => st.current.d;
+  }, [cameraAtRef]);
+
+  // The user's photos as round thumbnails on the route, so the ones ahead are visible as the camera nears.
+  const photoCues = useMemo(() => cues.filter((c) => c.kind === "photo" && c.photo), [cues]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !photoCues.length) return;
+    let markers: Marker[] = [];
+    const add = () => {
+      markers = photoCues.map((c) => {
+        const el = document.createElement("div");
+        el.className = "photo-pin";
+        const img = document.createElement("img");
+        img.src = c.photo!.url;
+        img.alt = "";
+        el.append(img);
+        return new Marker({ element: el, anchor: "bottom" }).setLngLat(pointAt(profile, c.at)).addTo(map);
+      });
+    };
+    if (map.isStyleLoaded()) add();
+    else map.once("load", add);
+    return () => {
+      map.off("load", add);
+      markers.forEach((m) => m.remove());
+    };
+  }, [photoCues, profile]);
+
   // Named landmarks from OpenStreetMap: they arrive after the flyover starts, so (re)place them when they do.
   useEffect(() => {
     const map = mapRef.current;
@@ -1005,7 +1040,12 @@ export default function Stage({
         )}
 
         <div className={`pointer-events-none absolute bottom-6 left-4 sm:bottom-8 sm:left-8 right-[68px] sm:right-24`}>
-          {caption && <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} speaking={speaking === caption.id} language={language} />}
+          {caption &&
+            (caption.kind === "photo" ? (
+              <PhotoPrint ref={captionBox} key={caption.id + caption.text} cue={caption} speaking={speaking === caption.id} language={language} />
+            ) : (
+              <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} speaking={speaking === caption.id} language={language} />
+            ))}
         </div>
 
         {shared && (

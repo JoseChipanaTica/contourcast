@@ -191,6 +191,80 @@ export function createRecorder(opts: {
     return { x: x + cardW - 40 * u, y: top + rise };
   }
 
+  /** Photos decoded once for drawing; a frame never waits on one, it draws the print without it. */
+  const images = new Map<string, HTMLImageElement>();
+  const imageFor = (url: string) => {
+    let img = images.get(url);
+    if (!img) {
+      img = new Image();
+      img.src = url;
+      images.set(url, img);
+    }
+    return img.complete && img.naturalWidth ? img : null;
+  };
+
+  /** A photo moment, as on screen: the picture as a print, tilted a little. Returns its top-right corner. */
+  function drawPrint(cue: Cue, alpha: number, lang: LanguageCode): { x: number; y: number } {
+    const label = cueLabel(cue.kind, lang) ?? CUE_STYLE[cue.kind].label;
+    const x = 64 * u;
+    const pad = 16 * u;
+    const pw = Math.min(560 * u, w - 2 * x);
+    const iw = pw - 2 * pad;
+    const ih = Math.min((iw * 3) / 4, h * 0.34);
+    ctx.save();
+    ctx.font = `700 ${40 * u}px ${display}`;
+    const lines = wrap(cue.text, iw);
+    ctx.font = `500 ${21 * u}px ${mono}`;
+    const details = cue.detail ? wrap(cue.detail, iw) : [];
+    const ph = pad + ih + (52 + lines.length * 46 + details.length * 30) * u + pad;
+    const rise = (1 - alpha) * 16 * u;
+    const top = stripY - 40 * u - ph + rise;
+    ctx.globalAlpha = alpha;
+    ctx.translate(x + pw / 2, top + ph / 2);
+    ctx.rotate((-2 * Math.PI) / 180);
+    ctx.translate(-pw / 2, -ph / 2);
+    ctx.shadowColor = "rgba(0,0,0,0.5)";
+    ctx.shadowBlur = 44 * u;
+    ctx.fillStyle = "#fbfaf5";
+    roundRect(0, 0, pw, ph, 10 * u);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    const img = cue.photo && imageFor(cue.photo.url);
+    ctx.fillStyle = "#d9dccf";
+    roundRect(pad, pad, iw, ih, 6 * u);
+    ctx.fill();
+    if (img) {
+      // Cover the frame, like object-fit: cover.
+      const k = Math.max(iw / img.naturalWidth, ih / img.naturalHeight);
+      const sw = iw / k;
+      const sh = ih / k;
+      ctx.save();
+      roundRect(pad, pad, iw, ih, 6 * u);
+      ctx.clip();
+      ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, pad, pad, iw, ih);
+      ctx.restore();
+    }
+    let y = pad + ih + 34 * u;
+    ctx.font = `500 ${18 * u}px ${mono}`;
+    ctx.fillStyle = "#c4561f";
+    ctx.fillText(label.toUpperCase().split("").join(" "), pad + 4 * u, y);
+    ctx.font = `700 ${40 * u}px ${display}`;
+    ctx.fillStyle = "#151a13";
+    for (const l of lines) {
+      y += 46 * u;
+      ctx.fillText(l, pad + 4 * u, y);
+    }
+    ctx.font = `500 ${21 * u}px ${mono}`;
+    ctx.fillStyle = "#566050";
+    y += 4 * u;
+    for (const l of details) {
+      y += 30 * u;
+      ctx.fillText(l, pad + 4 * u, y);
+    }
+    ctx.restore();
+    return { x: x + pw - 40 * u, y: top + rise };
+  }
+
   const card = titleCardFacts(title, profile);
   let cardSince = 0;
 
@@ -453,7 +527,7 @@ export function createRecorder(opts: {
       }
       if (caption) {
         const alpha = Math.min(1, (performance.now() - captionSince) / 260);
-        const corner = drawCaption(caption, alpha, language);
+        const corner = caption.kind === "photo" ? drawPrint(caption, alpha, language) : drawCaption(caption, alpha, language);
         if (leaderTo) {
           const p = toOut(leaderTo);
           if (p.y < corner.y - 24 * u) {

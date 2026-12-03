@@ -98,3 +98,9 @@ export const PinIcon = () => (
     <circle cx="12" cy="10" r="2.2" />
   </Icon>
 );
+export const CameraIcon = ({ size = 18 }: { size?: number }) => (
+  <Icon width={size} height={size}>
+    <path d="M4 8h3l2-2.5h6L17 8h3v11H4z" />
+    <circle cx="12" cy="13" r="3.2" />
+  </Icon>
+);

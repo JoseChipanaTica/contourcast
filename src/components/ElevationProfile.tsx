@@ -4,6 +4,7 @@ import { useId, useImperativeHandle, useMemo, useRef, type Ref } from "react";
 import { formatDistance } from "@/lib/captions";
 import { eleAt } from "@/lib/profile";
 import type { Cue, Profile, Segments } from "@/lib/types";
+import { CameraIcon } from "./icons";
 import { CUE_STYLE, LIME } from "./theme";
 
 export interface ProfileHandle {
@@ -134,7 +135,14 @@ export function ElevationProfile({
               className="pointer-events-none absolute -translate-x-1/2"
               style={{ left: `${(c.at / profile.total) * 100}%`, top: `${(y(eleAt(profile, c.at)) / H) * 100}%` }}
             >
-              <div className="h-2 w-2 -translate-y-1/2 rotate-45 ring-1 ring-black/40" style={{ background: CUE_STYLE[c.kind].color }} />
+              {c.kind === "photo" ? (
+                // A photo sits just above the line as a small camera chip.
+                <div className="grid h-5 w-5 -translate-y-[calc(100%+3px)] place-items-center rounded-full bg-white text-[#151a13] shadow-[0_2px_6px_rgb(0_0_0/0.35)]">
+                  <CameraIcon size={12} />
+                </div>
+              ) : (
+                <div className="h-2 w-2 -translate-y-1/2 rotate-45 ring-1 ring-black/40" style={{ background: CUE_STYLE[c.kind].color }} />
+              )}
             </div>
           ))}
 

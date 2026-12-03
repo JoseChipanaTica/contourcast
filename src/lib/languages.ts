@@ -35,13 +35,13 @@ export function preferredLanguage(browser: readonly string[]): LanguageCode {
 
 /** The small label over each caption ("Water", "False summit"), in the caption's language. */
 const CUE_LABELS: Record<Exclude<LanguageCode, "en">, Record<CueKind, string>> = {
-  es: { start: "Resumen", climb: "Subida", descent: "Bajada", "false-summit": "Falsa cumbre", water: "Agua", exposure: "Expuesto", summit: "Cumbre", finish: "Final", note: "Tu nota" },
-  fr: { start: "Briefing", climb: "Montée", descent: "Descente", "false-summit": "Faux sommet", water: "Eau", exposure: "Exposé", summit: "Sommet", finish: "Arrivée", note: "Ta note" },
-  de: { start: "Briefing", climb: "Anstieg", descent: "Abstieg", "false-summit": "Vorgipfel", water: "Wasser", exposure: "Ausgesetzt", summit: "Gipfel", finish: "Ziel", note: "Deine Notiz" },
-  it: { start: "Briefing", climb: "Salita", descent: "Discesa", "false-summit": "Falsa vetta", water: "Acqua", exposure: "Esposto", summit: "Vetta", finish: "Arrivo", note: "La tua nota" },
-  pt: { start: "Resumo", climb: "Subida", descent: "Descida", "false-summit": "Falso cume", water: "Água", exposure: "Exposto", summit: "Cume", finish: "Chegada", note: "A tua nota" },
-  ja: { start: "概要", climb: "登り", descent: "下り", "false-summit": "偽ピーク", water: "水場", exposure: "危険箇所", summit: "山頂", finish: "ゴール", note: "メモ" },
-  zh: { start: "概览", climb: "爬升", descent: "下降", "false-summit": "假山顶", water: "水源", exposure: "暴露路段", summit: "山顶", finish: "终点", note: "你的笔记" },
+  es: { start: "Resumen", climb: "Subida", descent: "Bajada", "false-summit": "Falsa cumbre", water: "Agua", exposure: "Expuesto", summit: "Cumbre", finish: "Final", note: "Tu nota", photo: "Tu foto" },
+  fr: { start: "Briefing", climb: "Montée", descent: "Descente", "false-summit": "Faux sommet", water: "Eau", exposure: "Exposé", summit: "Sommet", finish: "Arrivée", note: "Ta note", photo: "Ta photo" },
+  de: { start: "Briefing", climb: "Anstieg", descent: "Abstieg", "false-summit": "Vorgipfel", water: "Wasser", exposure: "Ausgesetzt", summit: "Gipfel", finish: "Ziel", note: "Deine Notiz", photo: "Dein Foto" },
+  it: { start: "Briefing", climb: "Salita", descent: "Discesa", "false-summit": "Falsa vetta", water: "Acqua", exposure: "Esposto", summit: "Vetta", finish: "Arrivo", note: "La tua nota", photo: "La tua foto" },
+  pt: { start: "Resumo", climb: "Subida", descent: "Descida", "false-summit": "Falso cume", water: "Água", exposure: "Exposto", summit: "Cume", finish: "Chegada", note: "A tua nota", photo: "A tua foto" },
+  ja: { start: "概要", climb: "登り", descent: "下り", "false-summit": "偽ピーク", water: "水場", exposure: "危険箇所", summit: "山頂", finish: "ゴール", note: "メモ", photo: "写真" },
+  zh: { start: "概览", climb: "爬升", descent: "下降", "false-summit": "假山顶", water: "水源", exposure: "暴露路段", summit: "山顶", finish: "终点", note: "你的笔记", photo: "你的照片" },
 };
 
 /** The label in `lang`, or null for English (the caller keeps its own English label). */

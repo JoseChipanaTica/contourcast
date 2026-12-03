@@ -128,7 +128,9 @@ export type CueKind =
   | "summit"
   | "finish"
   /** Written by the user in the caption editor. */
-  | "note";
+  | "note"
+  /** One of the user's photos, placed on the route. */
+  | "photo";
 
 /** One caption tied to a position on the route. */
 export interface Cue {
@@ -144,4 +146,6 @@ export interface Cue {
   narration?: string;
   /** Facts handed to the LLM so it can rewrite the caption without inventing numbers. */
   facts: Record<string, string | number>;
+  /** For a photo: the picture, scaled down and held in this browser as an object URL. */
+  photo?: { url: string; width: number; height: number };
 }

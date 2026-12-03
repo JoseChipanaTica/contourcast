@@ -7,7 +7,11 @@ import { Logo } from "./Logo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyzeGpx, analyzeProfile, analyzeTrack, cueKey, fetchAiCaptions, withOsm, type AnalyzedTrack } from "@/lib/analyze";
 import { decodeShare, encodeShare, shareFragment } from "@/lib/share";
+import { formatDistance } from "@/lib/captions";
 import { ACCEPTED_EXTENSIONS, parseTrackFile } from "@/lib/formats";
+import { photoTitle, placePhoto } from "@/lib/photos";
+import { eleAt } from "@/lib/profile";
+import { isImageFile, readPhoto } from "./photos";
 import { DEFAULT_LANGUAGE, isLanguage, preferredLanguage, type LanguageCode } from "@/lib/languages";
 import type { Cue } from "@/lib/types";
 
@@ -73,6 +77,36 @@ export default function App() {
   const [dragging, setDragging] = useState(false);
   const cues = useMemo(() => (state.status === "ready" ? shownCues(state) : []), [state]);
 
+  /**
+   * The user's photos, placed by GPS or time; any that can't be placed go where the camera is (`at`).
+   * They're kept with the notes: shown, edited and removed the same way, and never sent to Claude.
+   */
+  const addPhotos = useCallback(async (files: File[], at: number) => {
+    const read = (await Promise.all(files.filter(isImageFile).map(readPhoto))).filter((p) => p !== null);
+    if (!read.length) return;
+    const stamp = Date.now();
+    setState((s) => {
+      if (s.status === "idle") return { status: "idle", error: "Drop your track first, then your photos on top of the flyover." };
+      if (s.status !== "ready") return s;
+      const { profile, places } = s.track;
+      const photos: Cue[] = read.map((p, i) => {
+        const placed = placePhoto(profile, p.meta);
+        const d = placed?.at ?? at;
+        const detail = [p.clock, formatDistance(d), `${Math.round(eleAt(profile, d)).toLocaleString("en-US")} m`].filter(Boolean).join(" · ");
+        return {
+          id: `photo-${stamp}-${i}`,
+          kind: "photo",
+          at: d,
+          text: photoTitle(d, places),
+          detail,
+          facts: { placed: placed?.by ?? "camera" },
+          photo: { url: p.url, width: p.width, height: p.height },
+        };
+      });
+      return { ...s, notes: [...s.notes, ...photos] };
+    });
+  }, []);
+
   const editReady = useCallback((fn: (s: Ready) => Partial<Ready>) => {
     setState((s) => (s.status === "ready" ? { ...s, ...fn(s) } : s));
   }, []);
@@ -90,11 +124,14 @@ export default function App() {
         ),
       onAdd: (at: number, text: string) =>
         editReady((s) => ({ notes: [...s.notes, { id: `note-${Date.now()}`, kind: "note" as const, at, text, facts: {} }] })),
+      onAddPhotos: (files: File[], at: number) => void addPhotos(files, at),
     }),
-    [editReady],
+    [editReady, addPhotos],
   );
   const aiAbort = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  /** Where the flyover's camera is, for photos dropped without GPS or time; Stage fills it in. */
+  const cameraAtRef = useRef<() => number>(() => 0);
   // Only the flyover shows the language, and it never renders on the server, so reading it here is safe.
   const [language, setLanguage] = useState<LanguageCode>(() => (typeof window === "undefined" ? DEFAULT_LANGUAGE : savedLanguage()));
   const languageRef = useRef(language);
@@ -208,7 +245,7 @@ export default function App() {
   const loadFile = useCallback(
     async (file: File) => {
       const buf = await file.arrayBuffer();
-      load(async () => ({ track: await analyzeTrack(await parseTrackFile(file.name, buf), file.name) }), file.name);
+      return load(async () => ({ track: await analyzeTrack(await parseTrackFile(file.name, buf), file.name) }), file.name);
     },
     [load],
   );
@@ -248,8 +285,12 @@ export default function App() {
       e.preventDefault();
       depth = 0;
       setDragging(false);
-      const file = e.dataTransfer?.files[0];
-      if (file) loadFile(file);
+      // A track and photos can arrive together: fly the track, then place the photos on it.
+      const files = [...(e.dataTransfer?.files ?? [])];
+      const photos = files.filter(isImageFile);
+      const track = files.find((f) => !isImageFile(f));
+      if (track) void loadFile(track).then(() => (photos.length ? addPhotos(photos, 0) : undefined));
+      else if (photos.length) void addPhotos(photos, cameraAtRef.current());
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragleave", leave);
@@ -261,7 +302,7 @@ export default function App() {
       window.removeEventListener("dragover", over);
       window.removeEventListener("drop", drop);
     };
-  }, [loadFile]);
+  }, [loadFile, addPhotos]);
 
   // `/fly?sample` jumps straight into the demo flyover; `/fly#t=…` opens a shared one.
   useEffect(() => {
@@ -284,7 +325,9 @@ export default function App() {
   const share = useCallback(async () => {
     if (state.status !== "ready") return "";
     const water = state.track.waypoints.filter((w) => w.kind === "water");
-    const fragment = await encodeShare(state.track.name, state.track.profile, shownCues(state), water);
+    // A link can't carry pictures: photos travel as their captions.
+    const cues = shownCues(state).map((c) => (c.kind === "photo" ? { ...c, kind: "note" as const, photo: undefined } : c));
+    const fragment = await encodeShare(state.track.name, state.track.profile, cues, water);
     const url = `${window.location.origin}/fly#t=${fragment}`;
     window.history.replaceState(null, "", `/fly#t=${fragment}`);
     return url;
@@ -306,6 +349,7 @@ export default function App() {
           onShare={share}
           language={language}
           onLanguage={chooseLanguage}
+          cameraAtRef={cameraAtRef}
         />
       ) : (
         <Landing

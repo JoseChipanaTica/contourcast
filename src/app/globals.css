@@ -333,3 +333,25 @@ body {
     left: clamp(8px, calc(var(--x) - 180px), calc(100% - 218px));
   }
 }
+
+/* The user's photos on the route: a round thumbnail on a short white stem. */
+.photo-pin {
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.photo-pin img {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.45);
+}
+.photo-pin::after {
+  content: "";
+  width: 3px;
+  height: 14px;
+  background: #fff;
+  border-radius: 0 0 2px 2px;
+}

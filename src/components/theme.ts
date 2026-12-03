@@ -10,6 +10,7 @@ export const CUE_STYLE: Record<CueKind, { color: string; label: string }> = {
   summit: { color: "#ffffff", label: "Summit" },
   finish: { color: "#dff27a", label: "Finish" },
   note: { color: "#c9b6ff", label: "Your note" },
+  photo: { color: "#ff9a6b", label: "Your photo" },
 };
 
 /** Accent: traveled route glow, profile fill, primary buttons. */

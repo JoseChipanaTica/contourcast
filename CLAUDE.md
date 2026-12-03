@@ -61,6 +61,11 @@ that makes that moment better.
   (default: the browser's language, saved as `cc-lang`). `/api/captions` gets `language` and Claude writes all
   three lines in it; `/api/narration?lang=` tells the voice. Changing it re-asks Claude for the whole track;
   shared links keep their captions. Template captions and the UI stay English; the caption kind label follows.
+- Photos: `lib/photos.ts` places them (GPS within 300 m of the track, else EXIF time against the track's times,
+  else the camera's position); `components/photos.ts` reads EXIF with `exifr` and keeps a scaled copy as an object
+  URL (never uploaded). They're `kind: "photo"` cues kept with the notes, so never sent to Claude; `PhotoPrint`
+  shows them in the caption slot, `.photo-pin` markers mark them on the map, and recordings draw the print.
+  Share links carry them as text notes.
 - The /fly controls live in `Rail.tsx`: a vertical icon rail on the map's right edge (playback | music,
   narration | view, captions | format, record), tooltips to the left, panels open to its left. Share and
   New track sit top-right; the caption and the caption editor leave room for the rail.

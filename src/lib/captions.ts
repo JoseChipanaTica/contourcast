@@ -27,6 +27,7 @@ const PRIORITY: Record<CueKind, number> = {
   descent: 6,
   finish: 7,
   note: 8,
+  photo: 9,
 };
 
 export function formatDistance(m: number): string {

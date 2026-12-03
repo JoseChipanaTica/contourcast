@@ -85,3 +85,11 @@ test("a TCX file flies too", async ({ page }) => {
   await expect(page.getByText("Test Ridge").first()).toBeVisible();
   await expect(page.getByRole("toolbar", { name: "Flyover controls" })).toBeVisible();
 });
+
+test("a photo with a GPS tag lands on the route with a pin", async ({ page }) => {
+  await flySample(page);
+  await page.getByRole("button", { name: "Edit captions" }).click();
+  await page.locator('input[aria-label="Add photos"]').setInputFiles("e2e/fixtures/photo-gps.jpg");
+  await expect(page.locator("aside li").filter({ hasText: "5.2 km · GPS" })).toHaveCount(1);
+  await expect(page.locator(".photo-pin")).toHaveCount(1);
+});
