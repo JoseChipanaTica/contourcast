@@ -17,7 +17,14 @@ const Stage = dynamic(() => import("./Stage"), {
   ),
 });
 
-const SAMPLE = { url: "/samples/mount-whitney.gpx", name: "Mount Whitney Trail" };
+const SAMPLE = {
+  url: "/samples/mount-whitney.gpx",
+  /** Claude-written captions and narration, generated once and shipped with the site. */
+  captions: "/samples/mount-whitney.captions.json",
+  name: "Mount Whitney Trail",
+};
+
+type Written = Record<string, { text: string; detail?: string; narration?: string }>;
 
 type State =
   | { status: "idle"; error?: string }
@@ -149,10 +156,20 @@ export default function App() {
     [load],
   );
 
+  // The sample flies with the captions shipped for it, so the demo never waits on (or pays for) Claude.
   const loadSample = useCallback(async () => {
-    const res = await fetch(SAMPLE.url);
-    const xml = await res.text();
-    load(async () => ({ track: await analyzeGpx(xml, SAMPLE.name) }), SAMPLE.name);
+    const [xml, written] = await Promise.all([
+      fetch(SAMPLE.url).then((r) => r.text()),
+      fetch(SAMPLE.captions)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { captions?: Written } | null) => j?.captions ?? {})
+        .catch((): Written => ({})),
+    ]);
+    load(async () => {
+      const track = await analyzeGpx(xml, SAMPLE.name);
+      // Same cue ids as the analysis produces; anything it no longer emits keeps its template text.
+      return { track, sharedCues: track.cues.map((c) => (written[c.id] ? { ...c, ...written[c.id] } : c)) };
+    }, SAMPLE.name);
   }, [load]);
 
   // Drop a GPX anywhere, any time — including mid-flyover.

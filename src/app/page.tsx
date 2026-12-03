@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CaptionsIcon, FilmIcon, MusicIcon, PeakIcon, ShareIcon, UploadIcon, ViewIcon, VoiceIcon } from "@/components/icons";
-import { HeroFlyover } from "@/components/landing/HeroFlyover";
+import { HeroProfile } from "@/components/landing/HeroProfile";
 import { SampleRedirect } from "@/components/landing/SampleRedirect";
 import { ThemeToggle } from "@/components/landing/ThemeToggle";
 import { getSampleStats } from "./sample-stats";
@@ -51,7 +51,7 @@ export default async function Home() {
             Contourcast
           </Link>
           <nav className="mx-auto hidden gap-1 rounded-full border border-line bg-pill p-1.5 backdrop-blur md:flex" aria-label="Sections">
-            {[["#flyover", "Flyover"], ["#features", "Features"], ["#how", "How it works"], ["#open-source", "Open source"]].map(([href, label]) => (
+            {[["/fly?sample", "Demo"], ["#features", "Features"], ["#how", "How it works"], ["#open-source", "Open source"]].map(([href, label]) => (
               <a key={href} href={href} className="rounded-full px-4 py-1.5 text-sm text-muted hover:bg-panel-2 hover:text-fg">
                 {label}
               </a>
@@ -67,42 +67,32 @@ export default async function Home() {
       </header>
 
       <main>
-        <section className="mx-auto max-w-[1240px] px-4 pb-16 pt-8 sm:px-6">
-          <div className="flex flex-col items-center gap-5 text-center">
+        <section className="hero-sky overflow-hidden pb-10 pt-[clamp(28px,5vw,64px)]">
+          <div className="mx-auto flex max-w-[1240px] flex-col items-center gap-5 px-4 text-center sm:px-6">
             <span className="inline-flex items-center gap-2 rounded-full border border-line-2 bg-pill py-1.5 pl-2 pr-3.5 text-[13px] text-muted">
               <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-lime text-[10px] text-lime-ink">✓</span>
               Open source · MIT · runs in your browser
             </span>
-            <h1 className="font-display text-[clamp(46px,10.5vw,148px)] font-black uppercase leading-[0.86] tracking-[-0.035em] [font-stretch:125%] [word-spacing:0.14em]">
-              Fly your
+            <h1 className="text-balance font-display text-[clamp(44px,7.4vw,104px)] font-extrabold leading-[0.95] tracking-[-0.035em]">
+              Fly your <span className="text-ember">GPX.</span>
               <br />
-              <span className="text-headline-accent">GPX</span>
+              Hear every climb.
             </h1>
-            <p className="max-w-[58ch] text-[clamp(15px,1.6vw,18px)] text-muted">
-              Drop in a track. Contourcast dives into the 3D terrain, flies your route like a drone, and a narrator calls
+            <p className="max-w-[58ch] text-[clamp(15px,1.5vw,18px)] text-muted">
+              Drop in a track. Contourcast dives into the real terrain, flies your route like a drone, and a narrator calls
               out the climbs, false summits and last water just before the camera gets there.
             </p>
             <div className="flex flex-wrap justify-center gap-2.5">
               <Link href="/fly?sample" className="rounded-full bg-lime px-5 py-2.5 text-sm font-semibold text-lime-ink shadow-[0_0_36px_rgb(223_242_122/0.22)] hover:brightness-110">
-                Fly Mount Whitney →
+                Watch Mount Whitney →
               </Link>
               <Link href="/fly" className="rounded-full border border-line-2 bg-panel-2 px-5 py-2.5 text-sm font-medium hover:border-accent">
                 Use your own GPX
               </Link>
             </div>
           </div>
-
-          <div id="flyover" className="screen mt-11 overflow-hidden rounded-[28px] border border-line-2 bg-panel shadow-[0_40px_120px_var(--shadow)]">
-            <div className="flex items-center gap-3 border-b border-line px-3.5 py-2.5 text-[13px] text-muted">
-              <span className="flex gap-1.5" aria-hidden>
-                <i className="h-2.5 w-2.5 rounded-full border border-line-2 bg-panel-2" />
-                <i className="h-2.5 w-2.5 rounded-full border border-line-2 bg-panel-2" />
-                <i className="h-2.5 w-2.5 rounded-full border border-line-2 bg-panel-2" />
-              </span>
-              contourcast / <b className="font-medium text-fg">Mount Whitney Trail</b>
-              <span className="ml-auto hidden sm:inline">Live demo · drag the profile to move the camera</span>
-            </div>
-            <HeroFlyover />
+          <div className="mx-auto max-w-[1440px] px-2 sm:px-4">
+            <HeroProfile hero={s.hero} />
           </div>
         </section>
 

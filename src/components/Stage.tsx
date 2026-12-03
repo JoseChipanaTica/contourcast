@@ -18,8 +18,8 @@ import { CaptionCard } from "./CaptionCard";
 import { CaptionEditor, type CaptionEdits } from "./CaptionEditor";
 import { TitleCard } from "./TitleCard";
 import { Rail } from "./Rail";
-import { DEFAULT_LOOK, LOOKS, savedLook, saveLook, type Look as RouteLook, type LookId } from "./looks";
-import { BootIcon, ClockIcon, PauseIcon, PeakIcon, PinIcon, PlayIcon, ReplayIcon, ShareIcon, UploadIcon, VoiceIcon } from "./icons";
+import { LOOKS, savedLook, saveLook, type Look as RouteLook, type LookId } from "./looks";
+import { BootIcon, ClockIcon, PeakIcon, PinIcon, ShareIcon, UploadIcon } from "./icons";
 import { Sparkline } from "./Sparkline";
 import type { Pace } from "./ViewControls";
 import { ElevationProfile, type ProfileHandle } from "./ElevationProfile";
@@ -154,7 +154,6 @@ export default function Stage({
   cues,
   aiStatus,
   onNewTrack,
-  embedded = false,
   edits,
   onShare,
 }: {
@@ -162,8 +161,6 @@ export default function Stage({
   cues: Cue[];
   aiStatus: "pending" | "claude" | "template";
   onNewTrack?: () => void;
-  /** Inside the landing page: fills its parent, loops, no recording and no keyboard shortcuts. */
-  embedded?: boolean;
   /** Caption editing callbacks; without them there's no editor. */
   edits?: CaptionEdits;
   /** Builds a share link for this flyover. */
@@ -196,8 +193,7 @@ export default function Stage({
   /** While recording 9:16 or 1:1, the map itself takes that shape so the video isn't a blurry crop. */
   const [framing, setFraming] = useState<VideoFormat | null>(null);
   const [camera, setCamera] = useState<CameraStyle>(DEFAULT_CAMERA);
-  // The landing demo always shows the default look; the app remembers the viewer's choice.
-  const [lookId, setLookId] = useState<LookId>(() => (embedded ? DEFAULT_LOOK : savedLook()));
+  const [lookId, setLookId] = useState<LookId>(savedLook);
   const routeLook = LOOKS[lookId];
   const climbed = useMemo(() => cumulativeGain(profile.ele), [profile]);
   const [light, setLight] = useState<LightMode>("auto");
@@ -252,7 +248,7 @@ export default function Stage({
     prefetchAt: 0,
     style: DEFAULT_CAMERA as CameraStyle,
     prevStyle: DEFAULT_CAMERA as CameraStyle,
-    routeLook: (embedded ? DEFAULT_LOOK : savedLook()) as LookId,
+    routeLook: savedLook(),
     /** 0→1 while gliding from prevStyle to style. */
     blend: 1,
     pace: "steady" as Pace,
@@ -430,7 +426,7 @@ export default function Stage({
       s.routeLook = id;
       s.lastFrac = -1;
       setLookId(id);
-      if (!embedded) saveLook(id);
+      saveLook(id);
       const map = mapRef.current;
       if (map?.getLayer("route-done-0")) paintRoute(map, LOOKS[id]);
       const head = headRef.current;
@@ -438,7 +434,7 @@ export default function Stage({
       const start = startMarker.current?.getElement();
       if (start) start.style.display = LOOKS[id].startDot ? "" : "none";
     },
-    [embedded],
+    [],
   );
 
   /** Sky, imagery tint and hillshade for the chosen light; "auto" follows the GPX time at distance d. */
@@ -676,11 +672,7 @@ export default function Stage({
         if (s.d >= profile.total) {
           setPhase("outro");
           map.fitBounds(track.bounds, { padding: 90, pitch: 52, bearing: s.bearing + 35, duration: 5500 });
-          map.once("moveend", () => {
-            setPhase("done");
-            // The landing page loops the demo.
-            if (embedded) setTimeout(replay, 2500);
-          });
+          map.once("moveend", () => setPhase("done"));
         }
       }
 
@@ -750,8 +742,6 @@ export default function Stage({
   }, []);
 
   useEffect(() => {
-    // Shortcuts only on the full-screen flyover; on the landing page Space must scroll.
-    if (embedded) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
       if (e.code === "Space") {
@@ -761,7 +751,7 @@ export default function Stage({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [embedded, togglePlay, replay]);
+  }, [togglePlay, replay]);
 
   // Named landmarks from OpenStreetMap: they arrive after the flyover starts, so (re)place them when they do.
   useEffect(() => {
@@ -858,7 +848,7 @@ export default function Stage({
   }, [framing]);
 
   return (
-    <div className={`screen ${embedded ? "absolute" : "fixed"} inset-0 flex flex-col bg-ink`}>
+    <div className="screen fixed inset-0 flex flex-col bg-ink">
       <div ref={stageEl} className="relative min-h-0 flex-1 overflow-hidden">
         {/* Inline style: maplibre-gl.css sets `.maplibregl-map { position: relative }`, which beats a class. */}
         <div
@@ -898,7 +888,7 @@ export default function Stage({
                 <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-xs text-white/80 sm:text-sm">
                   <span ref={hudDist} />
                   <span ref={hudEle} className="text-lime" />
-                  {!embedded && <span ref={hudTime} className="text-white/70" />}
+                  <span ref={hudTime} className="text-white/70" />
                 </div>
               </>
             )}
@@ -925,87 +915,60 @@ export default function Stage({
                   <StoryRow icon={<PinIcon />} label="Distance" value={hudDist} sub={hudSub} />
                   <StoryRow icon={<PeakIcon />} label="Climbed" value={hudClimb} sub={hudEle} />
                 </ul>
-                {!embedded && <Sparkline profile={profile} accent={routeLook.accent} dot={sparkDot} />}
+                <Sparkline profile={profile} accent={routeLook.accent} dot={sparkDot} />
               </>
             )}
-            {!embedded && aiStatus !== "template" && (
+            {aiStatus !== "template" && (
               <div className="mt-1.5 text-[11px] text-white/55">{aiStatus === "pending" ? "Claude is writing captions…" : "Captions by Claude"}</div>
             )}
           </div>
 
-          {embedded ? (
-            <div className="flex items-center gap-2">
-              <button onClick={togglePlay} aria-label={playing ? "Pause" : "Play"} className="glass grid h-10 w-10 place-items-center rounded-full hover:bg-black/70">
-                {phase === "done" ? <ReplayIcon /> : playing ? <PauseIcon /> : <PlayIcon />}
+          <div className="flex items-center gap-2 justify-self-end">
+            {onShare && (
+              <button onClick={share} className="glass inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm hover:bg-black/70" title="Copy a link that replays this flyover">
+                <ShareIcon />
+                <span className="hidden sm:inline">Share</span>
               </button>
-              <button
-                onClick={() => {
-                  const on = !(narrate || musicOn);
-                  if (narrate !== on) toggleNarration();
-                  if (musicOn !== on) void toggleMusic();
-                }}
-                aria-pressed={narrate || musicOn}
-                className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold ${narrate || musicOn ? "bg-lime text-lime-ink" : "glass hover:bg-black/70"}`}
-              >
-                <VoiceIcon />
-                {narrate || musicOn ? "Sound on" : "Play with sound"}
+            )}
+            {onNewTrack && (
+              <button onClick={onNewTrack} className="glass inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm hover:bg-black/70" title="Fly a different track">
+                <UploadIcon />
+                <span className="hidden sm:inline">New track</span>
               </button>
-              <a href="/fly?sample" className="hidden rounded-full bg-lime px-4 py-2.5 text-sm font-semibold text-lime-ink hover:brightness-110 sm:inline-flex">
-                Open full screen
-              </a>
-            </div>
-          ) : (
-            <>
-              <div className="flex items-center gap-2 justify-self-end">
-                {onShare && (
-                  <button onClick={share} className="glass inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm hover:bg-black/70" title="Copy a link that replays this flyover">
-                    <ShareIcon />
-                    <span className="hidden sm:inline">Share</span>
-                  </button>
-                )}
-                {onNewTrack && (
-                  <button onClick={onNewTrack} className="glass inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm hover:bg-black/70" title="Fly a different track">
-                    <UploadIcon />
-                    <span className="hidden sm:inline">New track</span>
-                  </button>
-                )}
-              </div>
-            </>
-          )}
+            )}
+          </div>
         </div>
 
-        {!embedded && (
-          <div className="absolute right-3 top-1/2 z-20 -translate-y-1/2 sm:right-5">
-            <Rail
-              playing={playing}
-              done={phase === "done"}
-              onTogglePlay={togglePlay}
-              musicOn={musicOn}
-              onMusic={toggleMusic}
-              narrate={narrate}
-              onNarrate={toggleNarration}
-              voice={voice}
-              view={{
-                look: lookId,
-                onLook: chooseLook,
-                camera,
-                onCamera: chooseCamera,
-                light,
-                onLight: chooseLight,
-                lightNote,
-                pace,
-                onPace: choosePace,
-                hasTimes: Boolean(profile.time),
-              }}
-              editing={editing}
-              onEdit={edits ? () => setEditing((e) => !e) : undefined}
-              format={format}
-              onFormat={setFormat}
-              recording={phase === "loading" ? "saving" : recording}
-              onRecord={record}
-            />
-          </div>
-        )}
+        <div className="absolute right-3 top-1/2 z-20 -translate-y-1/2 sm:right-5">
+          <Rail
+            playing={playing}
+            done={phase === "done"}
+            onTogglePlay={togglePlay}
+            musicOn={musicOn}
+            onMusic={toggleMusic}
+            narrate={narrate}
+            onNarrate={toggleNarration}
+            voice={voice}
+            view={{
+              look: lookId,
+              onLook: chooseLook,
+              camera,
+              onCamera: chooseCamera,
+              light,
+              onLight: chooseLight,
+              lightNote,
+              pace,
+              onPace: choosePace,
+              hasTimes: Boolean(profile.time),
+            }}
+            editing={editing}
+            onEdit={edits ? () => setEditing((e) => !e) : undefined}
+            format={format}
+            onFormat={setFormat}
+            recording={phase === "loading" ? "saving" : recording}
+            onRecord={record}
+          />
+        </div>
 
         {(phase === "overview" || phase === "dive") && (
           <div className="pointer-events-none absolute inset-x-0 top-[18%] flex justify-center px-4">
@@ -1013,7 +976,7 @@ export default function Stage({
           </div>
         )}
 
-        <div className={`pointer-events-none absolute bottom-6 left-4 sm:bottom-8 sm:left-8 ${embedded ? "right-4" : "right-[68px] sm:right-24"}`}>
+        <div className={`pointer-events-none absolute bottom-6 left-4 sm:bottom-8 sm:left-8 right-[68px] sm:right-24`}>
           {caption && <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} speaking={speaking === caption.id} />}
         </div>
 
@@ -1049,7 +1012,7 @@ export default function Stage({
         )}
       </div>
 
-      <div className={`${embedded ? "h-[104px]" : "h-[132px] sm:h-[150px]"} shrink-0 border-t border-line bg-ink`}>
+      <div className="h-[132px] shrink-0 border-t border-line bg-ink sm:h-[150px]">
         <ElevationProfile ref={profileRef} profile={profile} segments={track.segments} cues={cues} onSeek={seek} accent={routeLook.accent} />
       </div>
     </div>

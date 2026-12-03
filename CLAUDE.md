@@ -13,8 +13,9 @@ that makes that moment better.
 - `bun dev` — dev server on :3000
 - `bun test` — unit tests (analysis core in `src/lib/**/*.test.ts`)
 - `bun run test:e2e` — Playwright browser tests in `e2e/*.e2e.ts` (needs `bun run build`; CI runs them)
-- The landing demo uses `public/samples/mount-whitney.captions.json` (Claude captions + narration written
-  once). Regenerate it after changing the analysis or the caption prompt.
+- The sample (`/fly?sample`) flies with `public/samples/mount-whitney.captions.json` (Claude captions +
+  narration written once, no Claude call per visitor); the landing hero quotes it too. Regenerate it after
+  changing the analysis or the caption prompt.
 - `bun run lint` / `bun run typecheck` — lint and typecheck (`next typegen` first, so it works on a clean clone)
 - `bun run build` — production build
 
@@ -22,11 +23,12 @@ that makes that moment better.
 
 - `src/lib/` — pure, framework-free TypeScript. GPX parsing, resampling, segment detection,
   template captions, camera math. No DOM/MapLibre imports here so `bun test` can run it.
-- Routes: `/` is the landing page (server component; sample stats computed at build time in
-  `src/app/sample-stats.ts`), `/fly` is the app. Old `/?sample` links redirect client-side.
+- Routes: `/` is the landing page (server component; sample stats and the hero's elevation line computed
+  at build time in `src/app/sample-stats.ts`), `/fly` is the app. Old `/?sample` links redirect client-side.
+- The landing hero (`landing/HeroProfile.tsx`) is the sample's elevation profile placed in percentages
+  with CSS animations only — no map and no client JS. "Watch Mount Whitney" opens `/fly?sample`.
 - `src/components/` — client components. `Stage.tsx` owns the MapLibre map and the animation
-  loop; it is loaded with `next/dynamic({ ssr: false })` from a client component. With `embedded`
-  it runs inside the landing hero (loops, no recording, no keyboard shortcuts).
+  loop; it is loaded with `next/dynamic({ ssr: false })` from a client component.
 - Theme: tokens in `globals.css`, dark-first with a light mode. Anything with `.screen` (the
   flyover, code blocks) stays dark in both themes.
 - `src/app/api/captions/route.ts` — the only server code. Sends compact segment stats (never the
@@ -61,7 +63,7 @@ that makes that moment better.
   (`route-ahead-under`, `route-ahead`, `route-done-0..2`) are painted per look, the flown layers via
   gradients cut at the camera; the look also picks the head marker (`.head-marker--dot|spark|glass`),
   the start dot, the stats block (`hud`) and the accent colour of the profile and recordings. The
-  choice is saved per browser; the landing demo always uses the default. The default camera is "wide".
+  choice is saved per browser. The default camera is "wide".
 - The recorder takes a `VideoFormat` (16:9, 9:16, 1:1); `Stage` reframes the map to that shape while
   recording.
 
