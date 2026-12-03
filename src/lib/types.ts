@@ -1,3 +1,5 @@
+import type { LanguageCode } from "./languages";
+
 /** [lng, lat] — GeoJSON order everywhere. */
 export type LngLat = [number, number];
 
@@ -144,6 +146,8 @@ export interface Cue {
   detail?: string;
   /** What the narrator says here (from Claude); without it the caption itself is read. */
   narration?: string;
+  /** The language the text and narration are written in; English when unset (the templates). */
+  lang?: LanguageCode;
   /** Facts handed to the LLM so it can rewrite the caption without inventing numbers. */
   facts: Record<string, string | number>;
   /** For a photo: the picture, scaled down and held in this browser as an object URL. */

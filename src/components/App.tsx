@@ -54,7 +54,7 @@ type State =
       ai: "pending" | "claude" | "template";
       key: number;
       /** The user's rewrites (null = removed), applied on top of whatever the cues currently say. */
-      overrides: Record<string, { text: string; detail?: string } | null>;
+      overrides: Record<string, { text: string; detail?: string; lang: LanguageCode } | null>;
       /** Captions the user added; never sent to Claude. */
       notes: Cue[];
     };
@@ -67,7 +67,7 @@ function shownCues(s: Ready): Cue[] {
     const o = s.overrides[c.id];
     if (o === null) return [];
     // An edited caption is read as written, not with the narration Claude wrote for the old one.
-    return o ? [{ ...c, text: o.text, detail: o.detail, narration: undefined }] : [c];
+    return o ? [{ ...c, text: o.text, detail: o.detail, narration: undefined, lang: o.lang }] : [c];
   });
   return [...edited, ...s.notes].sort((a, b) => a.at - b.at);
 }
@@ -76,6 +76,9 @@ export default function App() {
   const [state, setState] = useState<State>({ status: "idle" });
   const [dragging, setDragging] = useState(false);
   const cues = useMemo(() => (state.status === "ready" ? shownCues(state) : []), [state]);
+  // Only the flyover shows the language, and it never renders on the server, so reading it here is safe.
+  const [language, setLanguage] = useState<LanguageCode>(() => (typeof window === "undefined" ? DEFAULT_LANGUAGE : savedLanguage()));
+  const languageRef = useRef(language);
 
   /**
    * The user's photos, placed by GPS or time; any that can't be placed go where the camera is (`at`).
@@ -85,6 +88,7 @@ export default function App() {
     const read = (await Promise.all(files.filter(isImageFile).map(readPhoto))).filter((p) => p !== null);
     if (!read.length) return;
     const stamp = Date.now();
+    const lang = languageRef.current;
     setState((s) => {
       if (s.status === "idle") return { status: "idle", error: "Drop your track first, then your photos on top of the flyover." };
       if (s.status !== "ready") return s;
@@ -92,14 +96,17 @@ export default function App() {
       const photos: Cue[] = read.map((p, i) => {
         const placed = placePhoto(profile, p.meta);
         const d = placed?.at ?? at;
+        const text = photoTitle(d, places, lang);
         const detail = [p.clock, formatDistance(d), `${Math.round(eleAt(profile, d)).toLocaleString("en-US")} m`].filter(Boolean).join(" · ");
         return {
           id: `photo-${stamp}-${i}`,
           kind: "photo",
           at: d,
-          text: photoTitle(d, places),
+          text,
           detail,
-          facts: { placed: placed?.by ?? "camera" },
+          lang,
+          // Kept so a language change can re-title it, unless the user has renamed it.
+          facts: { placed: placed?.by ?? "camera", autoTitle: text },
           photo: { url: p.url, width: p.width, height: p.height },
         };
       });
@@ -112,18 +119,19 @@ export default function App() {
   }, []);
   const edits = useMemo(
     () => ({
+      // What the user writes is in the language they're using.
       onEdit: (id: string, change: { text: string; detail?: string }) =>
         editReady((s) =>
           s.notes.some((n) => n.id === id)
-            ? { notes: s.notes.map((n) => (n.id === id ? { ...n, ...change } : n)) }
-            : { overrides: { ...s.overrides, [id]: change } },
+            ? { notes: s.notes.map((n) => (n.id === id ? { ...n, ...change, lang: languageRef.current } : n)) }
+            : { overrides: { ...s.overrides, [id]: { ...change, lang: languageRef.current } } },
         ),
       onDelete: (id: string) =>
         editReady((s) =>
           s.notes.some((n) => n.id === id) ? { notes: s.notes.filter((n) => n.id !== id) } : { overrides: { ...s.overrides, [id]: null } },
         ),
       onAdd: (at: number, text: string) =>
-        editReady((s) => ({ notes: [...s.notes, { id: `note-${Date.now()}`, kind: "note" as const, at, text, facts: {} }] })),
+        editReady((s) => ({ notes: [...s.notes, { id: `note-${Date.now()}`, kind: "note" as const, at, text, facts: {}, lang: languageRef.current }] })),
       onAddPhotos: (files: File[], at: number) => void addPhotos(files, at),
     }),
     [editReady, addPhotos],
@@ -132,9 +140,6 @@ export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   /** Where the flyover's camera is, for photos dropped without GPS or time; Stage fills it in. */
   const cameraAtRef = useRef<() => number>(() => 0);
-  // Only the flyover shows the language, and it never renders on the server, so reading it here is safe.
-  const [language, setLanguage] = useState<LanguageCode>(() => (typeof window === "undefined" ? DEFAULT_LANGUAGE : savedLanguage()));
-  const languageRef = useRef(language);
   /** Rewrites the current track's captions in the new language; null when they're fixed (a shared link). */
   const relanguage = useRef<(() => void) | null>(null);
 
@@ -168,20 +173,25 @@ export default function App() {
       let current = track;
 
       // What Claude wrote, keyed by cue id + facts so it survives the cue list being rebuilt below.
-      const written = new Map<string, { text: string; detail: string; narration?: string }>();
+      const written = new Map<string, { text: string; detail: string; narration?: string; lang: LanguageCode }>();
       const applyWritten = (cues: Cue[]) =>
         cues.map((c) => {
           const u = written.get(cueKey(c));
-          return u ? { ...c, text: u.text, detail: u.detail || c.detail, narration: u.narration } : c;
+          return u ? { ...c, text: u.text, detail: u.detail || c.detail, narration: u.narration, lang: u.lang } : c;
         });
-      const remember = (cues: Cue[], upgrades: Awaited<ReturnType<typeof fetchAiCaptions>>) => {
+      type Answer = { upgrades: Awaited<ReturnType<typeof fetchAiCaptions>>; lang: LanguageCode };
+      const remember = (cues: Cue[], { upgrades, lang }: Answer) => {
         for (const c of cues) {
           const u = upgrades.get(c.id);
-          if (u) written.set(cueKey(c), u);
+          if (u) written.set(cueKey(c), { ...u, lang });
         }
         return upgrades.size > 0;
       };
-      const ask = (t: AnalyzedTrack, cues: Cue[]) => fetchAiCaptions(t, abort.signal, cues, languageRef.current);
+      const none = (): Answer => ({ upgrades: new Map(), lang: "en" });
+      const ask = async (t: AnalyzedTrack, cues: Cue[]): Promise<Answer> => {
+        const lang = languageRef.current;
+        return { upgrades: await fetchAiCaptions(t, abort.signal, cues, lang), lang };
+      };
 
       // A new language: ask again for every cue, keeping the old captions up until the new ones arrive.
       let asked = 0;
@@ -189,10 +199,10 @@ export default function App() {
         const n = ++asked;
         const t = current;
         update((s) => ({ ...s, ai: "pending" }));
-        const upgrades = await ask(t, t.cues).catch(() => new Map() as Awaited<ReturnType<typeof fetchAiCaptions>>);
+        const answer = await ask(t, t.cues).catch(none);
         if (n !== asked) return;
         written.clear();
-        const ok = remember(t.cues, upgrades);
+        const ok = remember(t.cues, answer);
         update((s) => ({ ...s, ai: ok ? "claude" : "template", cues: applyWritten(s.track.cues) }));
       };
       if (!fixed) relanguage.current = rewrite;
@@ -223,7 +233,7 @@ export default function App() {
           update((s) => ({ ...s, track: upgraded, cues: applyWritten(upgraded.cues) }));
           if (!(await claude)) return;
           const fresh = upgraded.cues.filter((c) => !written.has(cueKey(c)));
-          if (fresh.length && remember(fresh, await ask(upgraded, fresh).catch(() => new Map()))) {
+          if (fresh.length && remember(fresh, await ask(upgraded, fresh).catch(none))) {
             update((s) => ({ ...s, cues: applyWritten(s.cues) }));
           }
         })
@@ -239,6 +249,19 @@ export default function App() {
     try {
       localStorage.setItem(LANGUAGE_KEY, code);
     } catch {}
+    // Photo titles that are still the default follow the language; ones the user wrote stay.
+    setState((s) =>
+      s.status !== "ready"
+        ? s
+        : {
+            ...s,
+            notes: s.notes.map((n) => {
+              if (n.kind !== "photo" || n.facts.autoTitle !== n.text) return n;
+              const text = photoTitle(n.at, s.track.places, code);
+              return { ...n, text, lang: code, facts: { ...n.facts, autoTitle: text } };
+            }),
+          },
+    );
     relanguage.current?.();
   }, []);
 

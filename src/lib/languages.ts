@@ -48,3 +48,20 @@ const CUE_LABELS: Record<Exclude<LanguageCode, "en">, Record<CueKind, string>> =
 export function cueLabel(kind: CueKind, lang: LanguageCode): string | null {
   return lang === "en" ? null : CUE_LABELS[lang][kind];
 }
+
+/** A photo's default title: next to a named place, or just where it is. `{p}` is the place, `{d}` the distance. */
+const PHOTO_TITLES: Record<LanguageCode, { near: string; at: string }> = {
+  en: { near: "Near {p}", at: "At {d}" },
+  es: { near: "Cerca de {p}", at: "A los {d}" },
+  fr: { near: "Près de {p}", at: "À {d}" },
+  de: { near: "Bei {p}", at: "Bei {d}" },
+  it: { near: "Vicino a {p}", at: "A {d}" },
+  pt: { near: "Perto de {p}", at: "Aos {d}" },
+  ja: { near: "{p}付近", at: "{d}地点" },
+  zh: { near: "{p}附近", at: "{d}处" },
+};
+
+export function photoTitleIn(lang: LanguageCode, place: string | null, distance: string): string {
+  const t = PHOTO_TITLES[lang];
+  return place ? t.near.replace("{p}", place) : t.at.replace("{d}", distance);
+}

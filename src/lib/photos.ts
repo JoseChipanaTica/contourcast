@@ -2,6 +2,7 @@
 // capture time against the track's timestamps. Pure, so the browser-only EXIF reading lives elsewhere.
 
 import { formatDistance } from "./captions";
+import { photoTitleIn, type LanguageCode } from "./languages";
 import { nearestDistance } from "./profile";
 import type { LngLat, Place, Profile } from "./types";
 
@@ -68,7 +69,7 @@ export function exifClock(raw: string | undefined): string | undefined {
 }
 
 /** Default title for a photo until the user writes one: the nearest named place, else the distance. */
-export function photoTitle(at: number, places: readonly Place[]): string {
+export function photoTitle(at: number, places: readonly Place[], lang: LanguageCode = "en"): string {
   const near = places.filter((p) => Math.abs(p.at - at) <= PHOTO_NEAR_PLACE_M).sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0];
-  return near ? `Near ${near.name}` : `At ${formatDistance(at)}`;
+  return photoTitleIn(lang, near?.name ?? null, formatDistance(at));
 }

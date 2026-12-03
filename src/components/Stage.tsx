@@ -305,26 +305,31 @@ export default function Stage({
   }, []);
 
   /**
-   * The words to say for a caption, and in which language. Claude's narration is in the chosen
-   * language; a caption without one is read as shown, which is still the English template while
-   * Claude hasn't answered.
+   * The words to say for a caption, and the language they're in; null to stay quiet. A caption that
+   * isn't in the chosen language yet (Claude is still rewriting it, or skipped it) isn't read: the voice
+   * would speak the wrong language. Only without Claude at all are the English templates read.
    */
   const langRef = useRef({ language, aiStatus });
   useEffect(() => {
     langRef.current = { language, aiStatus };
   }, [language, aiStatus]);
-  const lineFor = useCallback((cue: Cue): [string, LanguageCode] => {
-    const { language: lang, aiStatus: ai } = langRef.current;
+  const lineFor = useCallback((cue: Cue): [string, LanguageCode] | null => {
+    const { language: chosen, aiStatus: ai } = langRef.current;
+    const lang = cue.lang ?? "en";
+    if (lang !== chosen && ai !== "template") return null;
     if (cue.narration) return [cue.narration, lang];
     // A photo says its title; the time and distance under it are for reading.
-    if (cue.kind === "photo") return [narrationFor({ text: cue.text }), lang];
-    return [narrationFor(cue), ai === "claude" || cue.kind === "note" ? lang : "en"];
+    const shown: { text: string; detail?: string } = cue.kind === "photo" ? { text: cue.text } : cue;
+    // Spelling out units ("km" → "kilometres") is English-only; other languages are read as written.
+    return [lang === "en" ? narrationFor(shown) : [shown.text, shown.detail].filter(Boolean).join(". "), lang];
   }, []);
 
   /** Reads a caption's narration; the caption stays up and the next waits until it's done. */
   const speak = useCallback((cue: Cue) => {
     const n = narrator.current;
-    if (!n) return;
+    const line = lineFor(cue);
+    if (!n || !line) return;
+    const [text, lang] = line;
     const s = st.current;
     const id = ++s.speechId;
     const done = () => {
@@ -332,7 +337,6 @@ export default function Stage({
     };
     s.speaking = true;
     setSpeaking(cue.id);
-    const [text, lang] = lineFor(cue);
     n.speak(text, lang, () => {
       done();
       setSpeaking((cur) => (cur === cue.id ? null : cur));
@@ -747,7 +751,10 @@ export default function Stage({
       if (s.narrate && narrator.current && now - s.prefetchAt > 1000) {
         s.prefetchAt = now;
         const horizon = s.d + cruise * 25;
-        for (const c of cuesRef.current) if (c.at >= s.d - 200 && c.at <= horizon) void narrator.current.prefetch(...lineFor(c));
+        for (const c of cuesRef.current) {
+          const line = c.at >= s.d - 200 && c.at <= horizon ? lineFor(c) : null;
+          if (line) void narrator.current.prefetch(...line);
+        }
       }
       if (s.light === "auto" && profile.time && now - s.lightAt > LIGHT_UPDATE_MS) {
         s.lightAt = now;

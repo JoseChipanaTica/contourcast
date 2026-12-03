@@ -75,4 +75,6 @@ test("photoTitle names the nearest place, else the distance", () => {
   expect(photoTitle(4800, places)).toBe("Near Lone Pine Lake");
   expect(photoTitle(5900, places)).toBe("Near Outpost Camp");
   expect(photoTitle(5300, places)).toBe("At 5.3 km");
+  expect(photoTitle(4800, places, "es")).toBe("Cerca de Lone Pine Lake");
+  expect(photoTitle(5300, places, "ja")).toBe("5.3 km地点");
 });
