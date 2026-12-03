@@ -6,11 +6,9 @@ Turn a flat Strava line into a short cinematic trailer of your hike or run that 
 
 ## Demo
 
-<!-- Replace with a real recording: open the app, click "Record video", then convert the clip to a GIF
-     (e.g. `ffmpeg -i clip.mp4 -vf "fps=15,scale=960:-1" docs/demo.gif`). -->
 ![Contourcast flying the Mount Whitney Trail](docs/demo.gif)
 
-*Mount Whitney Trail: the camera dives into the Sierra Nevada and follows the glowing route up the 99 switchbacks, with captions like "Brutal 300 m climb starts here", "False summit ahead" and "Last water for 6.9 km". Below the map, the elevation profile fills in as the camera moves.*
+*Mount Whitney Trail: the camera follows the glowing route up toward Trail Camp, where Claude's caption warns "Trail Camp tarn: fill every bottle. Last reliable water. Nothing for the next 6.9 km". Below the map, the elevation profile fills in as the camera moves.*
 
 ## What it does
 
@@ -41,6 +39,8 @@ cp .env.example .env.local
 ```
 
 Other commands: `bun test` (unit tests for the route analysis), `bun run lint`, `bun run build`.
+
+Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## How it works
 
