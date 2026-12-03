@@ -19,6 +19,7 @@ function trackWithoutWater(len = 10_000): AnalyzedTrack {
     segments,
     cues: buildCues(profile, segments, "Test"),
     cameras: {
+      wide: { rig: { back: 0, above: 0, ahead: 0, clearance: 0 }, alt: [] },
       cinematic: { rig: { back: 0, above: 0, ahead: 0, clearance: 0 }, alt: [] },
       low: { rig: { back: 0, above: 0, ahead: 0, clearance: 0 }, alt: [] },
       high: { rig: { back: 0, above: 0, ahead: 0, clearance: 0 }, alt: [] },

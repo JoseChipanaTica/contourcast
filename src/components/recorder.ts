@@ -2,6 +2,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { formatDistance } from "@/lib/captions";
 import { eleAt } from "@/lib/profile";
 import type { Cue, Profile } from "@/lib/types";
+import type { Look } from "./looks";
 import { CUE_STYLE, INK, LIME } from "./theme";
 import { RATING_COLOR, titleCardFacts } from "./TitleCard";
 
@@ -45,6 +46,12 @@ export function createRecorder(opts: {
     titleCard: boolean;
     /** Light tint over the imagery, as on screen. */
     tint: { color: string; opacity: number } | null;
+    /** The route look: marker, stats block and accent colour follow it. */
+    look: Look;
+    /** The stats block's values, worded as on screen. */
+    stats: { dist: string; time: string; ele: string };
+    /** Start of the route in map-container CSS pixels, when the look marks it. */
+    start: { x: number; y: number } | null;
   };
 }): Recorder {
   const { map, profile, title, getState, format = "16:9", audio } = opts;
@@ -97,6 +104,11 @@ export function createRecorder(opts: {
 
   let lastCaption: string | null = null;
   let captionSince = 0;
+
+  const rgba = (hex: string, a: number) => {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  };
 
   /** Greedy word wrap with the current font. */
   const wrap = (text: string, maxW: number): string[] => {
@@ -256,6 +268,70 @@ export function createRecorder(opts: {
     ctx.fill();
   }
 
+  function drawDot(px: number, py: number, color: string, r: number) {
+    ctx.save();
+    ctx.fillStyle = rgba(color, 0.3);
+    ctx.beginPath();
+    ctx.arc(px, py, r * 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowColor = "rgba(0,0,0,0.45)";
+    ctx.shadowBlur = 10 * u;
+    ctx.fillStyle = color;
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 4 * u;
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSpark(px: number, py: number) {
+    ctx.save();
+    const g = ctx.createRadialGradient(px, py, 0, px, py, 40 * u);
+    g.addColorStop(0, "rgba(255,251,232,1)");
+    g.addColorStop(0.25, "rgba(255,179,71,0.85)");
+    g.addColorStop(1, "rgba(255,138,44,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, 40 * u, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fffbe8";
+    ctx.beginPath();
+    ctx.arc(px, py, 8 * u, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** Title with Distance / Time / Elevation in large type, for the ember and glow looks. */
+  function drawStats(stats: { dist: string; time: string; ele: string }, eyebrow: boolean) {
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.75)";
+    ctx.shadowBlur = 16 * u;
+    let y = 64 * u;
+    if (eyebrow) {
+      ctx.fillStyle = "#fff";
+      ctx.font = `900 ${22 * u}px ${display}`;
+      ctx.fillText("CONTOURCAST", 64 * u, y);
+      y += 14 * u;
+    }
+    ctx.fillStyle = "#fff";
+    ctx.font = `700 ${44 * u}px ${font}`;
+    ctx.fillText(title, 64 * u, y + 40 * u);
+    const cols = [["Distance", stats.dist], ["Time", stats.time], ["Elevation", stats.ele]];
+    let x = 64 * u;
+    for (const [label, value] of cols) {
+      ctx.font = `500 ${21 * u}px ${font}`;
+      ctx.fillStyle = "rgba(255,255,255,0.78)";
+      ctx.fillText(label, x, y + 86 * u);
+      ctx.font = `700 ${46 * u}px ${font}`;
+      ctx.fillStyle = "#fff";
+      ctx.fillText(value, x, y + 136 * u);
+      x += Math.max(ctx.measureText(value).width, 150 * u) + 48 * u;
+    }
+    ctx.restore();
+  }
+
   function drawHead(px: number, py: number, rotationDeg: number) {
     ctx.save();
     ctx.setLineDash([6 * u, 6 * u]);
@@ -294,7 +370,8 @@ export function createRecorder(opts: {
     },
     drawFrame() {
       if (rec.state !== "recording") return;
-      const { d, caption, head, leaderTo, titleCard, tint } = getState();
+      const { d, caption, head, leaderTo, titleCard, tint, look, stats, start } = getState();
+      const accent = look.accent;
       // Cover-crop the map canvas into the 16:9 frame.
       const srcAspect = src.width / src.height;
       let sx = 0, sy = 0, sw = src.width, sh = src.height;
@@ -334,19 +411,21 @@ export function createRecorder(opts: {
       ctx.fillRect(0, h - 420 * u, w, 420 * u);
 
       // Title block.
-      ctx.save();
-      ctx.shadowColor = "rgba(0,0,0,0.7)";
-      ctx.shadowBlur = 12 * u;
-      ctx.fillStyle = LIME;
-      ctx.font = `500 ${18 * u}px ${mono}`;
-      ctx.fillText("C O N T O U R C A S T", 64 * u, 70 * u);
-      ctx.fillStyle = "#fff";
-      ctx.font = `700 ${42 * u}px ${display}`;
-      ctx.fillText(title, 64 * u, 118 * u);
-      ctx.font = `500 ${24 * u}px ${mono}`;
-      ctx.fillStyle = "rgba(255,255,255,0.8)";
-      ctx.fillText(`${formatDistance(d)} · ${Math.round(eleAt(profile, d)).toLocaleString()} m`, 64 * u, 156 * u);
-      ctx.restore();
+      if (look.hud === "classic") {
+        ctx.save();
+        ctx.shadowColor = "rgba(0,0,0,0.7)";
+        ctx.shadowBlur = 12 * u;
+        ctx.fillStyle = LIME;
+        ctx.font = `500 ${18 * u}px ${mono}`;
+        ctx.fillText("C O N T O U R C A S T", 64 * u, 70 * u);
+        ctx.fillStyle = "#fff";
+        ctx.font = `700 ${42 * u}px ${display}`;
+        ctx.fillText(title, 64 * u, 118 * u);
+        ctx.font = `500 ${24 * u}px ${mono}`;
+        ctx.fillStyle = "rgba(255,255,255,0.8)";
+        ctx.fillText(`${formatDistance(d)} · ${Math.round(eleAt(profile, d)).toLocaleString()} m`, 64 * u, 156 * u);
+        ctx.restore();
+      } else if (!titleCard) drawStats(stats, look.hud === "story");
 
       // Caption with a quick fade/rise in.
       const id = caption ? caption.id + caption.text : null;
@@ -358,9 +437,15 @@ export function createRecorder(opts: {
         if (!cardSince) cardSince = performance.now();
         drawTitleCard(Math.min(1, (performance.now() - cardSince) / 400));
       } else cardSince = 0;
+      if (start && look.startDot) {
+        const p = toOut(start);
+        if (p.x > 0 && p.x < w && p.y > 0 && p.y < h) drawDot(p.x, p.y, "#5fbf4a", 9 * u);
+      }
       if (head) {
         const p = toOut(head);
-        drawHead(p.x, p.y, head.rotation);
+        if (look.marker === "dot") drawDot(p.x, p.y, accent, 12 * u);
+        else if (look.marker === "spark") drawSpark(p.x, p.y);
+        else drawHead(p.x, p.y, head.rotation);
       }
       if (caption) {
         const alpha = Math.min(1, (performance.now() - captionSince) / 260);
@@ -390,20 +475,20 @@ export function createRecorder(opts: {
       ctx.rect(0, stripY, px(d), stripH);
       ctx.clip();
       const g = ctx.createLinearGradient(0, stripY, 0, h);
-      g.addColorStop(0, "rgba(223,242,122,0.45)");
-      g.addColorStop(1, "rgba(223,242,122,0.03)");
+      g.addColorStop(0, rgba(accent, 0.45));
+      g.addColorStop(1, rgba(accent, 0.03));
       ctx.fillStyle = g;
       ctx.fill(area);
-      ctx.strokeStyle = LIME;
+      ctx.strokeStyle = accent;
       ctx.lineWidth = 2.5 * u;
       ctx.stroke(line);
       ctx.restore();
       ctx.save();
-      ctx.shadowColor = LIME;
+      ctx.shadowColor = accent;
       ctx.shadowBlur = 16 * u;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 4 * u;
-      ctx.fillStyle = LIME;
+      ctx.fillStyle = accent;
       ctx.beginPath();
       ctx.arc(px(d), py(eleAt(profile, d)), 7 * u, 0, Math.PI * 2);
       ctx.stroke();

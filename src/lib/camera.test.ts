@@ -79,3 +79,9 @@ test("camera styles: low sits closer and lower than cinematic, high further and 
   expect(high.above).toBeGreaterThan(cin.above);
   expect(cameraRig(17_000)).toEqual(cin);
 });
+
+test("the wide camera sits further back and looks flatter, toward the horizon", () => {
+  const cin = cameraRig(17_000, "cinematic"), wide = cameraRig(17_000, "wide");
+  expect(wide.back).toBeGreaterThan(cin.back * 2);
+  expect(wide.above / wide.back).toBeLessThan(cin.above / cin.back);
+});

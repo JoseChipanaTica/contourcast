@@ -59,6 +59,19 @@ export function gainLoss(ele: number[], hysteresis = GAIN_HYSTERESIS_M) {
   return { gain, loss };
 }
 
+/** Climbing done so far at each sample, with the same hysteresis as `gainLoss` (last value = total gain). */
+export function cumulativeGain(ele: number[], hysteresis = GAIN_HYSTERESIS_M): number[] {
+  let gain = 0;
+  let ref = ele[0];
+  return ele.map((e) => {
+    if (e - ref >= hysteresis) {
+      gain += e - ref;
+      ref = e;
+    } else if (ref - e >= hysteresis) ref = e;
+    return gain;
+  });
+}
+
 export function buildProfile(points: TrackPoint[]): Profile {
   // Drop consecutive duplicates — they make zero-length steps and divide-by-zero grades.
   const pts = points.filter(

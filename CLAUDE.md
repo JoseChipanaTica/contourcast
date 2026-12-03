@@ -57,6 +57,11 @@ that makes that moment better.
 - The /fly controls live in `Rail.tsx`: a vertical icon rail on the map's right edge (playback | music,
   narration | view, captions | format, record), tooltips to the left, panels open to its left. Share and
   New track sit top-right; the caption and the caption editor leave room for the rail.
+- Route looks live in `components/looks.ts` ("ember" default, "glow", "classic"): five line layers
+  (`route-ahead-under`, `route-ahead`, `route-done-0..2`) are painted per look, the flown layers via
+  gradients cut at the camera; the look also picks the head marker (`.head-marker--dot|spark|glass`),
+  the start dot, the stats block (`hud`) and the accent colour of the profile and recordings. The
+  choice is saved per browser; the landing demo always uses the default. The default camera is "wide".
 - The recorder takes a `VideoFormat` (16:9, 9:16, 1:1); `Stage` reframes the map to that shape while
   recording.
 

@@ -2,6 +2,7 @@
 
 import { CAMERA_STYLES, type CameraStyle } from "@/lib/camera";
 import { LIGHT_MODES, type LightMode } from "@/lib/light";
+import { LOOK_IDS, LOOKS, type LookId } from "./looks";
 
 export type Pace = "steady" | "real";
 
@@ -36,6 +37,8 @@ function Segmented<T extends string>({
 }
 
 export interface ViewSettings {
+  look: LookId;
+  onLook: (l: LookId) => void;
   camera: CameraStyle;
   onCamera: (c: CameraStyle) => void;
   light: LightMode;
@@ -48,9 +51,10 @@ export interface ViewSettings {
 }
 
 /** Camera style, lighting and pace: changes how the flyover looks, not what it says. */
-export function ViewPanel({ camera, onCamera, light, onLight, lightNote, pace, onPace, hasTimes }: ViewSettings) {
+export function ViewPanel({ look, onLook, camera, onCamera, light, onLight, lightNote, pace, onPace, hasTimes }: ViewSettings) {
   return (
     <div className="glass grid w-[300px] gap-4 rounded-2xl p-4 shadow-[0_20px_50px_rgb(0_0_0/0.45)]">
+      <Segmented label="Look" value={look} onChange={onLook} options={LOOK_IDS.map((id) => ({ id, label: LOOKS[id].label }))} />
       <Segmented
         label="Camera"
         value={camera}

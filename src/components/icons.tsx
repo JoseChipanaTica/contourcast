@@ -80,3 +80,21 @@ export const PeakIcon = () => (
     <path d="M9.5 8l1.5 2.5" />
   </Icon>
 );
+export const BootIcon = () => (
+  <Icon width="30" height="30">
+    <path d="M6 3h5v6l5 2.5c2.5 1.2 4 2.6 4 4.5v2H4V3z" />
+    <path d="M4 18v3h16v-3M9 12h2M9 15h3" />
+  </Icon>
+);
+export const ClockIcon = () => (
+  <Icon width="24" height="24">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </Icon>
+);
+export const PinIcon = () => (
+  <Icon width="24" height="24">
+    <path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z" />
+    <circle cx="12" cy="10" r="2.2" />
+  </Icon>
+);

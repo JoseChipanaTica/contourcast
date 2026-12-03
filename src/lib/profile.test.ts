@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildProfile, pointAt, eleAt, nearestDistance } from "./profile";
+import { buildProfile, cumulativeGain, pointAt, eleAt, nearestDistance } from "./profile";
 import { knots, syntheticTrack } from "./test-utils";
 
 describe("buildProfile", () => {
@@ -71,4 +71,12 @@ describe("lookups", () => {
     expect(d.dist).toBeCloseTo(1500, -2);
     expect(d.offset).toBeLessThan(60);
   });
+});
+
+test("cumulative gain climbs with the route and ends at the total gain", () => {
+  const p = buildProfile(syntheticTrack(6000, (d) => 500 + Math.sin(d / 600) * 80 + d * 0.05));
+  const c = cumulativeGain(p.ele);
+  expect(c[0]).toBe(0);
+  expect(c.at(-1)).toBeCloseTo(p.gain, 6);
+  for (let i = 1; i < c.length; i++) expect(c[i]).toBeGreaterThanOrEqual(c[i - 1]);
 });

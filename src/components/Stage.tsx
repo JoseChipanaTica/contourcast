@@ -3,22 +3,24 @@
 import type { ExpressionSpecification, SkySpecification, StyleSpecification } from "@maplibre/maplibre-gl-style-spec";
 import { getVersion, LngLat, Map as MapLibreMap, Marker, setWorkerUrl, type CameraOptions } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import type { AnalyzedTrack } from "@/lib/analyze";
-import { flightSeconds, headingAt, lerpAngle, offset, smoothing, type CameraStyle } from "@/lib/camera";
+import { DEFAULT_CAMERA, flightSeconds, headingAt, lerpAngle, offset, smoothing, type CameraStyle } from "@/lib/camera";
 import { distanceAtElapsed, elapsedHoursAt, formatHours, movingHours, seriesAt } from "@/lib/effort";
 import { lightName, lookFor, PRESET_SUN, type LightMode, type Look } from "@/lib/light";
 import { sunPosition } from "@/lib/sun";
 import { formatDistance } from "@/lib/captions";
 import { TERRARIUM_URL } from "@/lib/dem";
 import { narrationFor } from "@/lib/narration";
-import { eleAt, pointAt } from "@/lib/profile";
+import { cumulativeGain, eleAt, pointAt } from "@/lib/profile";
 import type { Cue } from "@/lib/types";
 import { CaptionCard } from "./CaptionCard";
 import { CaptionEditor, type CaptionEdits } from "./CaptionEditor";
 import { TitleCard } from "./TitleCard";
 import { Rail } from "./Rail";
-import { PauseIcon, PlayIcon, ReplayIcon, ShareIcon, UploadIcon, VoiceIcon } from "./icons";
+import { DEFAULT_LOOK, LOOKS, savedLook, saveLook, type Look as RouteLook, type LookId } from "./looks";
+import { BootIcon, ClockIcon, PauseIcon, PeakIcon, PinIcon, PlayIcon, ReplayIcon, ShareIcon, UploadIcon, VoiceIcon } from "./icons";
+import { Sparkline } from "./Sparkline";
 import type { Pace } from "./ViewControls";
 import { ElevationProfile, type ProfileHandle } from "./ElevationProfile";
 import { AudioBus } from "./audio";
@@ -26,7 +28,6 @@ import { MusicBed } from "./music";
 import { Narrator, type Voice } from "./narrator";
 import { createRecorder, type Recorder, type VideoFormat } from "./recorder";
 import { intensityAt } from "@/lib/music";
-import { LIME, ROUTE_AHEAD, ROUTE_DONE } from "./theme";
 
 const EXAGGERATION = 1.35;
 /** Degrees of slow side-to-side drift so long straight sections still feel alive. */
@@ -105,6 +106,35 @@ function doneGradient(frac: number, color: string): ExpressionSpecification {
   return ["interpolate", ["linear"], ["line-progress"], 0, color, t, color, t + 0.001, "rgba(0,0,0,0)", 1, "rgba(0,0,0,0)"];
 }
 
+const ROUTE_LAYERS = ["route-ahead-under", "route-ahead", "route-done-0", "route-done-1", "route-done-2"] as const;
+
+/** Paint the route layers for a look; the flown layers' colours live in their gradients (see doneGradient). */
+function paintRoute(map: MapLibreMap, look: RouteLook) {
+  const lines = [look.aheadUnder, look.ahead, ...look.done];
+  ROUTE_LAYERS.forEach((id, i) => {
+    const l = lines[i];
+    if (i < 2) map.setPaintProperty(id, "line-color", l.color);
+    map.setPaintProperty(id, "line-width", l.width);
+    map.setPaintProperty(id, "line-opacity", l.opacity);
+    map.setPaintProperty(id, "line-blur", l.blur ?? 0);
+    if (i === 1) map.setPaintProperty(id, "line-dasharray", l.dash ?? [1, 0]);
+  });
+}
+
+/** One line of the "glow" look's stats card; the animation loop fills the value through refs. */
+function StoryRow({ icon, label, value, sub }: { icon: ReactNode; label: string; value: Ref<HTMLSpanElement>; sub?: Ref<HTMLSpanElement> }) {
+  return (
+    <li className="grid grid-cols-[28px_1fr] items-start gap-2.5">
+      <span className="mt-0.5 text-white/90">{icon}</span>
+      <span>
+        <span className="block text-[11px] text-white/75 sm:text-xs">{label}</span>
+        <span ref={value} className="block text-base font-bold tabular-nums leading-tight sm:text-[22px]" />
+        {sub && <span ref={sub} className="block text-[11px] text-white/70 sm:text-xs" />}
+      </span>
+    </li>
+  );
+}
+
 /** Camera halfway (t) between two poses, for gliding between camera styles. */
 function blendPose(a: CameraOptions, b: CameraOptions, t: number): CameraOptions {
   const e = t * t * (3 - 2 * t);
@@ -146,12 +176,16 @@ export default function Stage({
   const hudDist = useRef<HTMLSpanElement>(null);
   const hudEle = useRef<HTMLSpanElement>(null);
   const hudTime = useRef<HTMLSpanElement>(null);
+  const hudClimb = useRef<HTMLSpanElement>(null);
+  const hudSub = useRef<HTMLSpanElement>(null);
+  const sparkDot = useRef<SVGCircleElement>(null);
+  const startMarker = useRef<Marker | null>(null);
   const tint = useRef<HTMLDivElement>(null);
   const placeMarkers = useRef<Marker[]>([]);
   const stageEl = useRef<HTMLDivElement>(null);
   const captionBox = useRef<HTMLDivElement>(null);
   const leader = useRef<SVGGElement>(null);
-  const headRef = useRef<{ marker: Marker; arrow: HTMLElement } | null>(null);
+  const headRef = useRef<{ marker: Marker; el: HTMLElement; arrow: HTMLElement } | null>(null);
   const cuesRef = useRef(cues);
   const recorderRef = useRef<Recorder | null>(null);
   const [captionId, setCaptionId] = useState<string | null>(null);
@@ -161,7 +195,11 @@ export default function Stage({
   const [format, setFormat] = useState<VideoFormat>("16:9");
   /** While recording 9:16 or 1:1, the map itself takes that shape so the video isn't a blurry crop. */
   const [framing, setFraming] = useState<VideoFormat | null>(null);
-  const [camera, setCamera] = useState<CameraStyle>("cinematic");
+  const [camera, setCamera] = useState<CameraStyle>(DEFAULT_CAMERA);
+  // The landing demo always shows the default look; the app remembers the viewer's choice.
+  const [lookId, setLookId] = useState<LookId>(() => (embedded ? DEFAULT_LOOK : savedLook()));
+  const routeLook = LOOKS[lookId];
+  const climbed = useMemo(() => cumulativeGain(profile.ele), [profile]);
   const [light, setLight] = useState<LightMode>("auto");
   const [lightNote, setLightNote] = useState("");
   const [pace, setPace] = useState<Pace>("steady");
@@ -212,8 +250,9 @@ export default function Stage({
     speaking: false,
     speechId: 0,
     prefetchAt: 0,
-    style: "cinematic" as CameraStyle,
-    prevStyle: "cinematic" as CameraStyle,
+    style: DEFAULT_CAMERA as CameraStyle,
+    prevStyle: DEFAULT_CAMERA as CameraStyle,
+    routeLook: (embedded ? DEFAULT_LOOK : savedLook()) as LookId,
     /** 0→1 while gliding from prevStyle to style. */
     blend: 1,
     pace: "steady" as Pace,
@@ -339,6 +378,68 @@ export default function Stage({
       if (st.current.phase === "dive") setPhase("fly");
     });
   }, [profile, droneView, resetCaptions, setPhase]);
+
+  /** The numbers in the stats block, worded for the active look. */
+  const hudText = useCallback(
+    (d: number) => {
+      const look = LOOKS[st.current.routeLook];
+      const recorded = elapsedHoursAt(profile, d);
+      const ele = `${Math.round(eleAt(profile, d)).toLocaleString("en-US")} m`;
+      if (look.hud === "classic") {
+        const real = st.current.pace === "real" ? recorded : null;
+        return {
+          dist: `${formatDistance(d)} / ${formatDistance(profile.total)}`,
+          ele,
+          time: real != null ? `${formatHours(real)} in` : `≈ ${formatHours(seriesAt(profile, moving, d))} in`,
+          climb: "",
+          sub: "",
+        };
+      }
+      return {
+        dist: formatDistance(d),
+        ele,
+        // Recorded time when the file has timestamps, otherwise an estimate of walking time.
+        time: recorded != null ? formatHours(recorded) : `≈ ${formatHours(seriesAt(profile, moving, d))}`,
+        climb: `${Math.round(seriesAt(profile, climbed, d)).toLocaleString("en-US")} m`,
+        sub: `of ${formatDistance(profile.total)}`,
+      };
+    },
+    [climbed, moving, profile],
+  );
+
+  const writeHud = useCallback(
+    (d: number) => {
+      const t = hudText(d);
+      if (hudDist.current) hudDist.current.textContent = t.dist;
+      if (hudEle.current) hudEle.current.textContent = t.ele;
+      if (hudTime.current) hudTime.current.textContent = t.time;
+      if (hudClimb.current) hudClimb.current.textContent = t.climb;
+      if (hudSub.current) hudSub.current.textContent = t.sub;
+      if (sparkDot.current) {
+        sparkDot.current.setAttribute("cx", String((d / profile.total) * 300));
+        const range = Math.max(profile.maxEle - profile.minEle, 30);
+        sparkDot.current.setAttribute("cy", String(64 - ((eleAt(profile, d) - profile.minEle) / range) * 52));
+      }
+    },
+    [hudText, profile],
+  );
+
+  const chooseLook = useCallback(
+    (id: LookId) => {
+      const s = st.current;
+      s.routeLook = id;
+      s.lastFrac = -1;
+      setLookId(id);
+      if (!embedded) saveLook(id);
+      const map = mapRef.current;
+      if (map?.getLayer("route-done-0")) paintRoute(map, LOOKS[id]);
+      const head = headRef.current;
+      if (head) head.el.className = `head-marker head-marker--${LOOKS[id].marker}`;
+      const start = startMarker.current?.getElement();
+      if (start) start.style.display = LOOKS[id].startDot ? "" : "none";
+    },
+    [embedded],
+  );
 
   /** Sky, imagery tint and hillshade for the chosen light; "auto" follows the GPX time at distance d. */
   const applyLight = useCallback(
@@ -469,42 +570,31 @@ export default function Stage({
         type: "geojson",
         data: { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: profile.coords[0] } },
       });
-      map.addLayer({
-        id: "route-ahead-shadow",
-        type: "line",
-        source: "route",
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: { "line-color": "#000", "line-width": 5, "line-opacity": 0.35, "line-blur": 1 },
-      });
-      map.addLayer({
-        id: "route-ahead",
-        type: "line",
-        source: "route",
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: { "line-color": ROUTE_AHEAD, "line-width": 2.4, "line-opacity": 0.92, "line-dasharray": [1.6, 2.2] },
-      });
-      map.addLayer({
-        id: "route-done-glow",
-        type: "line",
-        source: "route",
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: { "line-width": 10, "line-blur": 5, "line-opacity": 0.55, "line-gradient": doneGradient(0, LIME) },
-      });
-      map.addLayer({
-        id: "route-done",
-        type: "line",
-        source: "route",
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: { "line-width": 3.4, "line-gradient": doneGradient(0, ROUTE_DONE) },
-      });
+      // Five line layers; the active look decides which show and how (see looks.ts).
+      for (const id of ROUTE_LAYERS) {
+        const done = id.startsWith("route-done");
+        map.addLayer({
+          id,
+          type: "line",
+          source: "route",
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: done ? { "line-gradient": doneGradient(0, "#ffffff") } : {},
+        });
+      }
+      paintRoute(map, LOOKS[s.routeLook]);
+
+      const startEl = document.createElement("div");
+      startEl.className = "start-dot";
+      startMarker.current = new Marker({ element: startEl }).setLngLat(profile.coords[0]).addTo(map);
+      startEl.style.display = LOOKS[s.routeLook].startDot ? "" : "none";
 
       const el = document.createElement("div");
-      el.className = "head-marker";
+      el.className = `head-marker head-marker--${LOOKS[s.routeLook].marker}`;
       el.innerHTML = '<svg viewBox="-8 -8 16 16" width="16" height="16" aria-hidden="true"><path d="M0-7L6 6 0 3-6 6Z" fill="#fff"/></svg>';
       const marker = new Marker({ element: el, rotationAlignment: "viewport", pitchAlignment: "viewport" })
         .setLngLat(profile.coords[0])
         .addTo(map);
-      headRef.current = { marker, arrow: el.firstElementChild as HTMLElement };
+      headRef.current = { marker, el, arrow: el.firstElementChild as HTMLElement };
 
       applyLight(map, 0);
       setPhase("overview");
@@ -612,12 +702,11 @@ export default function Stage({
         }
       }
 
-      if (map.getLayer("route-done")) {
+      if (map.getLayer("route-done-0")) {
         const frac = s.d / profile.total;
         if (Math.abs(frac - s.lastFrac) > 0.0004) {
           s.lastFrac = frac;
-          map.setPaintProperty("route-done", "line-gradient", doneGradient(frac, ROUTE_DONE));
-          map.setPaintProperty("route-done-glow", "line-gradient", doneGradient(frac, LIME));
+          LOOKS[s.routeLook].done.forEach((l, i) => map.setPaintProperty(`route-done-${i}`, "line-gradient", doneGradient(frac, l.color)));
         }
       }
       const head = headRef.current;
@@ -628,12 +717,7 @@ export default function Stage({
       updateLeader(map);
 
       profileRef.current?.setProgress(s.d);
-      if (hudDist.current) hudDist.current.textContent = `${formatDistance(s.d)} / ${formatDistance(profile.total)}`;
-      if (hudEle.current) hudEle.current.textContent = `${Math.round(eleAt(profile, s.d)).toLocaleString()} m`;
-      if (hudTime.current) {
-        const real = s.pace === "real" ? elapsedHoursAt(profile, s.d) : null;
-        hudTime.current.textContent = real != null ? `${formatHours(real)} in` : `≈ ${formatHours(seriesAt(profile, moving, s.d))} in`;
-      }
+      writeHud(s.d);
       music.current?.update(intensityAt(profile, s.d), Boolean(s.shownId) || s.speaking);
       // Fetch narration audio for the next ~25 s of flight so it's ready when the camera arrives.
       if (s.narrate && narrator.current && now - s.prefetchAt > 1000) {
@@ -742,6 +826,9 @@ export default function Stage({
           head: { x: p.x, y: p.y, rotation: headingAt(profile, s.d) - map.getBearing() },
           leaderTo: s.leaderAt,
           titleCard: s.phase === "overview" || s.phase === "dive",
+          look: LOOKS[s.routeLook],
+          stats: hudText(s.d),
+          start: LOOKS[s.routeLook].startDot ? map.project(profile.coords[0]) : null,
           tint: s.look && s.look.tintOpacity > 0 ? { color: s.look.tint, opacity: s.look.tintOpacity } : null,
         };
       },
@@ -761,7 +848,7 @@ export default function Stage({
     recorderRef.current = null;
     setFraming(null);
     setRecording("idle");
-  }, [format, profile, recording, replay, track.name]);
+  }, [format, hudText, profile, recording, replay, track.name]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -803,14 +890,44 @@ export default function Stage({
         {/* Top bar: what you're watching (left), the track itself (right). The flyover controls live
             in the rail on the right edge. */}
         <div className="absolute inset-x-0 top-0 z-20 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 px-4 pt-4 sm:px-6 sm:pt-5">
-          <div className="pointer-events-none min-w-0">
-            <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-lime">Contourcast</div>
-            <div className="mt-1 truncate font-display text-lg font-bold leading-tight drop-shadow sm:text-2xl">{track.name}</div>
-            <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-xs text-white/80 sm:text-sm">
-              <span ref={hudDist} />
-              <span ref={hudEle} className="text-lime" />
-              {!embedded && <span ref={hudTime} className="text-white/70" />}
-            </div>
+          <div className="pointer-events-none min-w-0 [text-shadow:0_2px_14px_rgb(0_0_0/0.75)]">
+            {routeLook.hud === "classic" && (
+              <>
+                <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-lime">Contourcast</div>
+                <div className="mt-1 truncate font-display text-lg font-bold leading-tight sm:text-2xl">{track.name}</div>
+                <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-xs text-white/80 sm:text-sm">
+                  <span ref={hudDist} />
+                  <span ref={hudEle} className="text-lime" />
+                  {!embedded && <span ref={hudTime} className="text-white/70" />}
+                </div>
+              </>
+            )}
+            {routeLook.hud === "stats" && (
+              <>
+                <BootIcon />
+                <div className="mt-1.5 truncate text-xl font-bold leading-tight tracking-tight sm:text-[26px]">{track.name}</div>
+                <dl className="mt-2.5 grid w-max grid-cols-3 gap-x-5 gap-y-0.5 sm:gap-x-7">
+                  <dt className="text-[11px] text-white/75 sm:text-[13px]">Distance</dt>
+                  <dt className="text-[11px] text-white/75 sm:text-[13px]">Time</dt>
+                  <dt className="text-[11px] text-white/75 sm:text-[13px]">Elevation</dt>
+                  <dd ref={hudDist} className="text-lg font-bold tabular-nums leading-tight sm:text-[28px]" />
+                  <dd ref={hudTime} className="text-lg font-bold tabular-nums leading-tight sm:text-[28px]" />
+                  <dd ref={hudEle} className="text-lg font-bold tabular-nums leading-tight sm:text-[28px]" />
+                </dl>
+              </>
+            )}
+            {routeLook.hud === "story" && (
+              <>
+                <div className="font-display text-[15px] font-black uppercase tracking-[0.02em] [font-stretch:118%]">Contourcast</div>
+                <div className="mt-1 truncate text-lg font-bold leading-tight sm:text-2xl">{track.name}</div>
+                <ul className="mt-3 grid gap-2.5">
+                  <StoryRow icon={<ClockIcon />} label="Time" value={hudTime} />
+                  <StoryRow icon={<PinIcon />} label="Distance" value={hudDist} sub={hudSub} />
+                  <StoryRow icon={<PeakIcon />} label="Climbed" value={hudClimb} sub={hudEle} />
+                </ul>
+                {!embedded && <Sparkline profile={profile} accent={routeLook.accent} dot={sparkDot} />}
+              </>
+            )}
             {!embedded && aiStatus !== "template" && (
               <div className="mt-1.5 text-[11px] text-white/55">{aiStatus === "pending" ? "Claude is writing captions…" : "Captions by Claude"}</div>
             )}
@@ -869,6 +986,8 @@ export default function Stage({
               onNarrate={toggleNarration}
               voice={voice}
               view={{
+                look: lookId,
+                onLook: chooseLook,
                 camera,
                 onCamera: chooseCamera,
                 light,
@@ -931,7 +1050,7 @@ export default function Stage({
       </div>
 
       <div className={`${embedded ? "h-[104px]" : "h-[132px] sm:h-[150px]"} shrink-0 border-t border-line bg-ink`}>
-        <ElevationProfile ref={profileRef} profile={profile} segments={track.segments} cues={cues} onSeek={seek} />
+        <ElevationProfile ref={profileRef} profile={profile} segments={track.segments} cues={cues} onSeek={seek} accent={routeLook.accent} />
       </div>
     </div>
   );

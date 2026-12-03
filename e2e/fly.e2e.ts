@@ -19,8 +19,18 @@ test("flies the sample; the rail's panels and format picker work", async ({ page
 
   await page.getByRole("button", { name: "View" }).click();
   await expect(page.getByRole("group", { name: "Camera" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Camera" }).getByRole("button", { name: "Wide" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "High" }).click();
   await expect(page.getByRole("button", { name: "High" })).toHaveAttribute("aria-pressed", "true");
+  // Ember is the default look and Wide the default camera; the others stay available.
+  await expect(page.getByRole("button", { name: "Ember" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".head-marker--dot")).toHaveCount(1);
+  await page.getByRole("button", { name: "Glow" }).click();
+  await expect(page.locator(".head-marker--spark")).toHaveCount(1);
+  await expect(page.getByText("Climbed")).toBeVisible();
+  await page.getByRole("button", { name: "Classic" }).click();
+  await expect(page.locator(".head-marker--glass")).toHaveCount(1);
+  await page.getByRole("button", { name: "Ember" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("group", { name: "Camera" })).toBeHidden();
 

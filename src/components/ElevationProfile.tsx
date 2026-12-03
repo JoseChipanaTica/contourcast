@@ -19,12 +19,15 @@ export function ElevationProfile({
   segments,
   cues,
   onSeek,
+  accent = LIME,
   ref,
 }: {
   profile: Profile;
   segments: Segments;
   cues: Cue[];
   onSeek?: (d: number) => void;
+  /** Colour of the flown part, following the route look. */
+  accent?: string;
   ref?: Ref<ProfileHandle>;
 }) {
   const clipId = useId();
@@ -101,8 +104,8 @@ export function ElevationProfile({
               <rect ref={clipRect} x="0" y="-10" width="0" height={H + 20} />
             </clipPath>
             <linearGradient id={gradId} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor={LIME} stopOpacity="0.45" />
-              <stop offset="100%" stopColor={LIME} stopOpacity="0.03" />
+              <stop offset="0%" stopColor={accent} stopOpacity="0.45" />
+              <stop offset="100%" stopColor={accent} stopOpacity="0.03" />
             </linearGradient>
           </defs>
           {segments.climbs.map((c) => (
@@ -118,7 +121,7 @@ export function ElevationProfile({
           <path d={line} fill="none" stroke="#b6cc9c" strokeOpacity="0.4" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
           <g clipPath={`url(#${clipId})`}>
             <path d={area} fill={`url(#${gradId})`} />
-            <path d={line} fill="none" stroke={LIME} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+            <path d={line} fill="none" stroke={accent} strokeWidth="2" vectorEffect="non-scaling-stroke" />
           </g>
         </svg>
 

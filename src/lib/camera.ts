@@ -35,14 +35,21 @@ export interface CameraRig {
   clearance: number;
 }
 
-export type CameraStyle = "cinematic" | "low" | "high";
+export type CameraStyle = "wide" | "cinematic" | "low" | "high";
 
-/** How each style scales the cinematic drone rig: a low chase just behind the hiker, or a high orbit. */
+/**
+ * How each style scales the cinematic drone rig. "wide" (the default) sits far back and only a little
+ * higher, so the shot looks up the valley to the horizon; "low" chases just behind the hiker; "high"
+ * looks down from above.
+ */
 export const CAMERA_STYLES: Record<CameraStyle, { label: string } & CameraRig> = {
+  wide: { label: "Wide", back: 2.4, above: 1.1, ahead: 1.8, clearance: 1.2 },
   cinematic: { label: "Cinematic", back: 1, above: 1, ahead: 1, clearance: 1 },
   low: { label: "Low", back: 0.4, above: 0.32, ahead: 0.7, clearance: 0.45 },
   high: { label: "High", back: 1.7, above: 2.6, ahead: 1.2, clearance: 1.5 },
 };
+
+export const DEFAULT_CAMERA: CameraStyle = "wide";
 
 export function cameraRig(totalM: number, style: CameraStyle = "cinematic"): CameraRig {
   const s = Math.sqrt(Math.min(6, Math.max(0.5, totalM / 17_000)));
