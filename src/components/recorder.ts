@@ -2,7 +2,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { formatDistance } from "@/lib/captions";
 import { eleAt } from "@/lib/profile";
 import type { Cue, Profile } from "@/lib/types";
-import { CUE_STYLE, ROUTE_GLOW } from "./theme";
+import { CUE_STYLE, INK, LIME } from "./theme";
 
 export interface Recorder {
   start(): void;
@@ -26,7 +26,14 @@ export function createRecorder(opts: {
   map: MapLibreMap;
   profile: Profile;
   title: string;
-  getState: () => { d: number; caption: Cue | null };
+  getState: () => {
+    d: number;
+    caption: Cue | null;
+    /** Head marker in map-container CSS pixels; it's a DOM marker, so it isn't in the WebGL canvas. */
+    head: { x: number; y: number; rotation: number } | null;
+    /** Where the caption's leader line points, in map-container CSS pixels. */
+    leaderTo: { x: number; y: number } | null;
+  };
 }): Recorder {
   const { map, profile, title, getState } = opts;
   const src = map.getCanvas();
@@ -37,7 +44,10 @@ export function createRecorder(opts: {
   out.width = w;
   out.height = h;
   const ctx = out.getContext("2d")!;
+  const css = getComputedStyle(document.documentElement);
   const font = getComputedStyle(document.body).fontFamily || "sans-serif";
+  const display = css.getPropertyValue("--font-archivo").trim() || font;
+  const mono = css.getPropertyValue("--font-jetbrains").trim() || "ui-monospace, monospace";
   const u = h / 1080; // design unit: 1 at 1080p
 
   const stripH = 150 * u;
@@ -69,32 +79,106 @@ export function createRecorder(opts: {
   let lastCaption: string | null = null;
   let captionSince = 0;
 
-  function drawCaption(cue: Cue, alpha: number) {
+  const roundRect = (x: number, y: number, rw: number, rh: number, r: number) => {
+    ctx.beginPath();
+    ctx.roundRect(x, y, rw, rh, r);
+  };
+
+  /** Glass caption card in the bottom-left; returns its top-right corner for the leader line. */
+  function drawCaption(cue: Cue, alpha: number): { x: number; y: number } {
     const { color, label } = CUE_STYLE[cue.kind];
     const x = 64 * u;
-    const rise = (1 - alpha) * 16 * u;
-    let y = stripY - 48 * u + rise;
+    const padX = 30 * u;
     ctx.save();
+    ctx.font = `700 ${54 * u}px ${display}`;
+    const textW = ctx.measureText(cue.text).width;
+    ctx.font = `500 ${24 * u}px ${mono}`;
+    const detailW = cue.detail ? ctx.measureText(cue.detail).width : 0;
+    const cardW = Math.min(w - 2 * x, Math.max(textW, detailW, 220 * u) + padX * 2);
+    const cardH = (cue.detail ? 172 : 128) * u;
+    const rise = (1 - alpha) * 16 * u;
+    const top = stripY - 36 * u - cardH + rise;
     ctx.globalAlpha = alpha;
-    ctx.shadowColor = "rgba(0,0,0,0.85)";
-    ctx.shadowBlur = 18 * u;
-    if (cue.detail) {
-      ctx.font = `500 ${26 * u}px ui-monospace, monospace`;
-      ctx.fillStyle = "rgba(255,255,255,0.85)";
-      ctx.fillText(cue.detail, x, y);
-      y -= 46 * u;
-    }
-    ctx.font = `700 ${58 * u}px ${font}`;
-    ctx.fillStyle = "#fff";
-    ctx.fillText(cue.text, x, y);
-    y -= 72 * u;
-    ctx.font = `600 ${20 * u}px ${font}`;
-    ctx.fillStyle = color;
-    ctx.fillText(label.toUpperCase().split("").join(" "), x + 26 * u, y);
-    ctx.translate(x + 8 * u, y - 7 * u);
+    ctx.shadowColor = "rgba(0,0,0,0.45)";
+    ctx.shadowBlur = 40 * u;
+    ctx.fillStyle = "rgba(14,19,15,0.78)";
+    roundRect(x, top, cardW, cardH, 26 * u);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(223,242,122,0.25)";
+    ctx.lineWidth = 1.5 * u;
+    ctx.stroke();
+
+    let y = top + 50 * u;
+    ctx.save();
+    ctx.translate(x + padX + 7 * u, y - 7 * u);
     ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = color;
     ctx.shadowColor = color;
+    ctx.shadowBlur = 14 * u;
     ctx.fillRect(-7 * u, -7 * u, 14 * u, 14 * u);
+    ctx.restore();
+    ctx.font = `500 ${19 * u}px ${mono}`;
+    ctx.fillStyle = color;
+    ctx.fillText(label.toUpperCase().split("").join(" "), x + padX + 26 * u, y);
+    y += 60 * u;
+    ctx.font = `700 ${54 * u}px ${display}`;
+    ctx.fillStyle = "#fff";
+    ctx.fillText(cue.text, x + padX, y);
+    if (cue.detail) {
+      y += 46 * u;
+      ctx.font = `500 ${24 * u}px ${mono}`;
+      ctx.fillStyle = "rgba(255,255,255,0.78)";
+      ctx.fillText(cue.detail, x + padX, y);
+    }
+    ctx.restore();
+    return { x: x + cardW - 40 * u, y: top + rise };
+  }
+
+  function drawRing(px: number, py: number) {
+    ctx.fillStyle = "rgba(18,22,18,0.5)";
+    ctx.beginPath();
+    ctx.arc(px, py, 22 * u, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f3f1e6";
+    ctx.beginPath();
+    ctx.arc(px, py, 14 * u, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#26302a";
+    ctx.beginPath();
+    ctx.arc(px, py, 6.5 * u, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawHead(px: number, py: number, rotationDeg: number) {
+    ctx.save();
+    ctx.setLineDash([6 * u, 6 * u]);
+    ctx.strokeStyle = "rgba(255,255,255,0.6)";
+    ctx.lineWidth = 2 * u;
+    ctx.beginPath();
+    ctx.arc(px, py, 44 * u, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.shadowColor = "rgba(0,0,0,0.35)";
+    ctx.shadowBlur = 20 * u;
+    ctx.fillStyle = "rgba(228,234,222,0.38)";
+    ctx.beginPath();
+    ctx.arc(px, py, 26 * u, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(255,255,255,0.6)";
+    ctx.lineWidth = 1.5 * u;
+    ctx.stroke();
+    ctx.translate(px, py);
+    ctx.rotate((rotationDeg * Math.PI) / 180);
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.moveTo(0, -12 * u);
+    ctx.lineTo(10 * u, 10 * u);
+    ctx.lineTo(0, 5 * u);
+    ctx.lineTo(-10 * u, 10 * u);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 
@@ -104,7 +188,7 @@ export function createRecorder(opts: {
     },
     drawFrame() {
       if (rec.state !== "recording") return;
-      const { d, caption } = getState();
+      const { d, caption, head, leaderTo } = getState();
       // Cover-crop the map canvas into the 16:9 frame.
       const srcAspect = src.width / src.height;
       let sx = 0, sy = 0, sw = src.width, sh = src.height;
@@ -116,11 +200,21 @@ export function createRecorder(opts: {
         sy = (src.height - sh) / 2;
       }
       ctx.drawImage(src, sx, sy, sw, sh, 0, 0, w, h);
+      // Map-container CSS px → output px.
+      const pr = src.width / (src.clientWidth || src.width);
+      const toOut = (p: { x: number; y: number }) => ({ x: ((p.x * pr - sx) * w) / sw, y: ((p.y * pr - sy) * h) / sh });
+
+      // Vignette, as on screen.
+      const vg = ctx.createRadialGradient(w / 2, h * 0.55, h * 0.45, w / 2, h * 0.55, w * 0.75);
+      vg.addColorStop(0, "rgba(4,6,5,0)");
+      vg.addColorStop(1, "rgba(4,6,5,0.55)");
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, w, h);
 
       // Bottom fade so the profile strip and captions read over bright snow.
       const fade = ctx.createLinearGradient(0, h - 420 * u, 0, h);
-      fade.addColorStop(0, "rgba(5,8,13,0)");
-      fade.addColorStop(1, "rgba(5,8,13,0.92)");
+      fade.addColorStop(0, "rgba(10,13,11,0)");
+      fade.addColorStop(1, "rgba(10,13,11,0.92)");
       ctx.fillStyle = fade;
       ctx.fillRect(0, h - 420 * u, w, 420 * u);
 
@@ -128,13 +222,13 @@ export function createRecorder(opts: {
       ctx.save();
       ctx.shadowColor = "rgba(0,0,0,0.7)";
       ctx.shadowBlur = 12 * u;
-      ctx.fillStyle = "rgba(252,211,77,0.95)";
-      ctx.font = `600 ${18 * u}px ${font}`;
+      ctx.fillStyle = LIME;
+      ctx.font = `500 ${18 * u}px ${mono}`;
       ctx.fillText("C O N T O U R C A S T", 64 * u, 70 * u);
       ctx.fillStyle = "#fff";
-      ctx.font = `700 ${40 * u}px ${font}`;
+      ctx.font = `700 ${42 * u}px ${display}`;
       ctx.fillText(title, 64 * u, 118 * u);
-      ctx.font = `500 ${24 * u}px ui-monospace, monospace`;
+      ctx.font = `500 ${24 * u}px ${mono}`;
       ctx.fillStyle = "rgba(255,255,255,0.8)";
       ctx.fillText(`${formatDistance(d)} · ${Math.round(eleAt(profile, d)).toLocaleString()} m`, 64 * u, 156 * u);
       ctx.restore();
@@ -145,7 +239,29 @@ export function createRecorder(opts: {
         lastCaption = id;
         captionSince = performance.now();
       }
-      if (caption) drawCaption(caption, Math.min(1, (performance.now() - captionSince) / 260));
+      if (head) {
+        const p = toOut(head);
+        drawHead(p.x, p.y, head.rotation);
+      }
+      if (caption) {
+        const alpha = Math.min(1, (performance.now() - captionSince) / 260);
+        const corner = drawCaption(caption, alpha);
+        if (leaderTo) {
+          const p = toOut(leaderTo);
+          if (p.y < corner.y - 24 * u) {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.strokeStyle = "rgba(255,255,255,0.75)";
+            ctx.lineWidth = 2 * u;
+            ctx.beginPath();
+            ctx.moveTo(corner.x, corner.y);
+            ctx.lineTo(p.x, p.y);
+            ctx.stroke();
+            drawRing(p.x, p.y);
+            ctx.restore();
+          }
+        }
+      }
 
       // Elevation strip.
       ctx.fillStyle = "rgba(255,255,255,0.07)";
@@ -155,20 +271,23 @@ export function createRecorder(opts: {
       ctx.rect(0, stripY, px(d), stripH);
       ctx.clip();
       const g = ctx.createLinearGradient(0, stripY, 0, h);
-      g.addColorStop(0, "rgba(255,179,71,0.85)");
-      g.addColorStop(1, "rgba(255,122,69,0.1)");
+      g.addColorStop(0, "rgba(223,242,122,0.45)");
+      g.addColorStop(1, "rgba(223,242,122,0.03)");
       ctx.fillStyle = g;
       ctx.fill(area);
-      ctx.strokeStyle = "#fff4d6";
+      ctx.strokeStyle = LIME;
       ctx.lineWidth = 2.5 * u;
       ctx.stroke(line);
       ctx.restore();
       ctx.save();
-      ctx.shadowColor = ROUTE_GLOW;
+      ctx.shadowColor = LIME;
       ctx.shadowBlur = 16 * u;
-      ctx.fillStyle = "#fff";
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4 * u;
+      ctx.fillStyle = LIME;
       ctx.beginPath();
       ctx.arc(px(d), py(eleAt(profile, d)), 7 * u, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.fill();
       ctx.restore();
     },

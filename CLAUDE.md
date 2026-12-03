@@ -19,8 +19,13 @@ that makes that moment better.
 
 - `src/lib/` — pure, framework-free TypeScript. GPX parsing, resampling, segment detection,
   template captions, camera math. No DOM/MapLibre imports here so `bun test` can run it.
-- `src/components/` — client components. `Flyover.tsx` owns the MapLibre map and the animation
-  loop; it is loaded with `next/dynamic({ ssr: false })` from a client component.
+- Routes: `/` is the landing page (server component; sample stats computed at build time in
+  `src/app/sample-stats.ts`), `/fly` is the app. Old `/?sample` links redirect client-side.
+- `src/components/` — client components. `Stage.tsx` owns the MapLibre map and the animation
+  loop; it is loaded with `next/dynamic({ ssr: false })` from a client component. With `embedded`
+  it runs inside the landing hero (loops, no recording, no keyboard shortcuts).
+- Theme: tokens in `globals.css`, dark-first with a light mode. Anything with `.screen` (the
+  flyover, code blocks) stays dark in both themes.
 - `src/app/api/captions/route.ts` — the only server code. Sends compact segment stats (never the
   raw track) to Claude and returns structured captions. Must degrade gracefully with no key.
 - Data flow: GPX text → `parseGpx` → `buildProfile` (20 m resample, smoothed) → `detectSegments`

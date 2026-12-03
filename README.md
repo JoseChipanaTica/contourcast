@@ -29,7 +29,7 @@ bun install
 bun dev
 ```
 
-Open http://localhost:3000 and click **Try it with Mount Whitney**, or drop in your own GPX file. Opening http://localhost:3000/?sample starts the demo straight away.
+Open http://localhost:3000 for the landing page, or go straight to http://localhost:3000/fly to drop in your own GPX file. http://localhost:3000/fly?sample flies the Mount Whitney demo straight away.
 
 **AI captions (optional).** Without an API key you get the built-in template captions. To have Claude write them:
 

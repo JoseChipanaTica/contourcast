@@ -4,7 +4,7 @@ import { useId, useImperativeHandle, useMemo, useRef, type Ref } from "react";
 import { formatDistance } from "@/lib/captions";
 import { eleAt } from "@/lib/profile";
 import type { Cue, Profile, Segments } from "@/lib/types";
-import { CUE_STYLE } from "./theme";
+import { CUE_STYLE, LIME } from "./theme";
 
 export interface ProfileHandle {
   setProgress(d: number): void;
@@ -101,24 +101,24 @@ export function ElevationProfile({
               <rect ref={clipRect} x="0" y="-10" width="0" height={H + 20} />
             </clipPath>
             <linearGradient id={gradId} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="#ffb347" stopOpacity="0.85" />
-              <stop offset="100%" stopColor="#ff7a45" stopOpacity="0.1" />
+              <stop offset="0%" stopColor={LIME} stopOpacity="0.45" />
+              <stop offset="100%" stopColor={LIME} stopOpacity="0.03" />
             </linearGradient>
           </defs>
           {segments.climbs.map((c) => (
-            <rect key={c.id} x={x(c.start)} width={x(c.end) - x(c.start)} y="0" height={H} fill="#ff7a45" opacity="0.08" />
+            <rect key={c.id} x={x(c.start)} width={x(c.end) - x(c.start)} y="0" height={H} fill="#ff8a50" opacity="0.08" />
           ))}
           {segments.descents.map((c) => (
-            <rect key={c.id} x={x(c.start)} width={x(c.end) - x(c.start)} y="0" height={H} fill="#4cc3ff" opacity="0.07" />
+            <rect key={c.id} x={x(c.start)} width={x(c.end) - x(c.start)} y="0" height={H} fill="#8ec5d6" opacity="0.14" />
           ))}
           {segments.exposure.map((c) => (
-            <rect key={c.id} x={x(c.start)} width={Math.max(2, x(c.end) - x(c.start))} y={H - 4} height="4" fill="#ff4d6d" />
+            <rect key={c.id} x={x(c.start)} width={Math.max(2, x(c.end) - x(c.start))} y={H - 4} height="4" fill="#ff5d7a" />
           ))}
-          <path d={area} fill="white" opacity="0.06" />
-          <path d={line} fill="none" stroke="white" strokeOpacity="0.3" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
+          <path d={area} fill="#b6cc9c" opacity="0.07" />
+          <path d={line} fill="none" stroke="#b6cc9c" strokeOpacity="0.4" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
           <g clipPath={`url(#${clipId})`}>
             <path d={area} fill={`url(#${gradId})`} />
-            <path d={line} fill="none" stroke="#fff4d6" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+            <path d={line} fill="none" stroke={LIME} strokeWidth="2" vectorEffect="non-scaling-stroke" />
           </g>
         </svg>
 
@@ -135,10 +135,10 @@ export function ElevationProfile({
             </div>
           ))}
 
-        <div ref={cursor} className="pointer-events-none absolute inset-y-0 w-px bg-white/60" style={{ left: 0 }} />
+        <div ref={cursor} className="pointer-events-none absolute inset-y-0 w-px bg-white/70" style={{ left: 0 }} />
         <div
           ref={dot}
-          className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_12px_4px_rgba(255,179,71,0.8)]"
+          className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0a0d0b] bg-lime shadow-[0_0_12px_3px_rgb(223_242_122/0.55)]"
           style={{ left: 0, top: "100%" }}
         />
 

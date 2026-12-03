@@ -10,7 +10,7 @@ You need [Bun](https://bun.sh) and a desktop browser with WebGL.
 
 ```bash
 bun install
-bun dev            # http://localhost:3000, or /?sample to fly Mount Whitney straight away
+bun dev            # http://localhost:3000 (landing), /fly (the app), /fly?sample (Mount Whitney demo)
 ```
 
 Claude captions are optional. Without `ANTHROPIC_API_KEY` in `.env.local` you get the template captions,

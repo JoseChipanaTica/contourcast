@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { analyzeGpx, fetchAiCaptions, type AnalyzedTrack } from "@/lib/analyze";
 import type { Cue } from "@/lib/types";
@@ -8,7 +9,7 @@ import type { Cue } from "@/lib/types";
 const Stage = dynamic(() => import("./Stage"), {
   ssr: false,
   loading: () => (
-    <div className="fixed inset-0 grid place-items-center bg-[#05080d] text-sm tracking-wide text-white/60">
+    <div className="screen fixed inset-0 grid place-items-center bg-ink text-sm tracking-wide text-white/60">
       Loading terrain…
     </div>
   ),
@@ -148,8 +149,8 @@ export default function App() {
       />
 
       {dragging && (
-        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-[#05080d]/80 backdrop-blur-sm">
-          <div className="rounded-3xl border-2 border-dashed border-amber-300/70 px-16 py-12 text-center">
+        <div className="screen pointer-events-none fixed inset-0 z-50 grid place-items-center bg-ink/80 backdrop-blur-sm">
+          <div className="rounded-3xl border-2 border-dashed border-lime/70 px-16 py-12 text-center">
             <div className="text-3xl font-bold text-white">Drop it.</div>
             <div className="mt-2 text-white/60">We&apos;ll fly it.</div>
           </div>
@@ -171,75 +172,57 @@ function Landing({
   onSample: () => void;
 }) {
   return (
-    <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[#05080d] px-4 py-16 text-white">
-      <Contours />
-      <div className="relative z-10 flex w-full max-w-2xl flex-col items-center text-center">
-        <div className="text-xs font-semibold uppercase tracking-[0.35em] text-amber-300/90">Contourcast</div>
-        <h1 className="mt-5 text-4xl font-bold leading-[1.05] tracking-tight sm:text-6xl">
-          Your GPX, as a<br />
-          <span className="bg-gradient-to-r from-amber-200 via-amber-400 to-orange-500 bg-clip-text text-transparent">
-            narrated 3D flyover
-          </span>
-        </h1>
-        <p className="mt-5 max-w-lg text-base text-white/65 sm:text-lg">
-          Drop in any track. The camera dives into the terrain and flies your route while AI calls out
-          the climbs, false summits and water stops.
-        </p>
+    <main className="screen relative flex min-h-dvh flex-col bg-ink">
+      <header className="flex items-center justify-between px-4 py-4 sm:px-8">
+        <Link href="/" className="font-display text-[17px] font-extrabold tracking-tight [font-stretch:115%]">
+          Contourcast
+        </Link>
+        <a href="https://github.com/JoseChipanaTica/contourcast" className="text-sm text-muted hover:text-fg">
+          GitHub
+        </a>
+      </header>
+      <div className="flex flex-1 items-center justify-center px-4 pb-16">
+        <div className="flex w-full max-w-xl flex-col items-center text-center">
+          <h1 className="text-balance font-display text-4xl font-black uppercase leading-[0.9] tracking-tight [font-stretch:122%] [word-spacing:0.14em] sm:text-6xl">
+            Fly your <span className="text-lime">GPX</span>
+          </h1>
+          <p className="mt-4 max-w-md text-muted">
+            Drop in a track. The camera dives into the terrain, flies your route and calls out the climbs, false
+            summits and water stops.
+          </p>
 
-        <button
-          onClick={onPick}
-          disabled={analyzing}
-          className="group mt-10 w-full max-w-md rounded-3xl border-2 border-dashed border-white/15 bg-white/[0.03] px-8 py-10 transition hover:border-amber-300/60 hover:bg-white/[0.05] disabled:cursor-wait"
-        >
-          {analyzing ? (
-            <div className="flex flex-col items-center gap-3">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-amber-300 border-t-transparent" />
-              <div className="text-white/80">Reading the terrain…</div>
-            </div>
-          ) : (
-            <>
-              <div className="text-lg font-semibold">Drop a .gpx file here</div>
-              <div className="mt-1 text-sm text-white/50">or click to choose one · Strava, Garmin, Komoot, AllTrails</div>
-            </>
-          )}
-        </button>
+          <button
+            onClick={onPick}
+            disabled={analyzing}
+            className="mt-9 w-full rounded-3xl border-[1.5px] border-dashed border-lime/35 bg-white/[0.02] px-8 py-10 transition hover:border-lime/70 hover:bg-lime/[0.04] disabled:cursor-wait"
+          >
+            {analyzing ? (
+              <div className="flex flex-col items-center gap-3">
+                <div className="h-6 w-6 animate-spin rounded-full border-2 border-lime border-t-transparent" />
+                <div className="text-white/80">Reading the terrain…</div>
+              </div>
+            ) : (
+              <>
+                <div className="font-display text-xl font-bold">Drop a .gpx file here</div>
+                <div className="mt-1 text-sm text-muted">or click to choose one · Strava, Garmin, Komoot, AllTrails</div>
+              </>
+            )}
+          </button>
 
-        {error && <div className="mt-4 text-sm text-red-300">{error}</div>}
+          {error && <div className="mt-4 text-sm text-rose">{error}</div>}
 
-        <button
-          onClick={onSample}
-          disabled={analyzing}
-          className="mt-6 rounded-full bg-amber-400 px-6 py-3 text-sm font-semibold text-black shadow-[0_0_40px_rgba(251,191,36,0.35)] transition hover:bg-amber-300 disabled:opacity-60"
-        >
-          ▶ Try it with Mount Whitney
-        </button>
-
-        <ul className="mt-12 grid gap-3 text-left text-sm text-white/55 sm:grid-cols-3 sm:gap-6">
-          <li><span className="text-amber-300">Climbs & false summits</span> found from the elevation profile</li>
-          <li><span className="text-amber-300">Trail-briefing captions</span> written by Claude from the stats</li>
-          <li><span className="text-amber-300">Record a clip</span> of the flyover to share</li>
-        </ul>
-        <p className="mt-10 text-xs text-white/35">Your track stays in your browser — only segment stats are sent to write captions.</p>
+          <button
+            onClick={onSample}
+            disabled={analyzing}
+            className="mt-6 rounded-full bg-lime px-6 py-3 text-sm font-semibold text-lime-ink shadow-[0_0_36px_rgb(223_242_122/0.22)] transition hover:brightness-110 disabled:opacity-60"
+          >
+            ▶ Try it with Mount Whitney
+          </button>
+          <p className="mt-10 text-xs text-faint">
+            Your track stays in your browser. Only segment stats are sent to write captions.
+          </p>
+        </div>
       </div>
     </main>
-  );
-}
-
-/** Slowly drifting topo lines behind the landing page. */
-function Contours() {
-  const rings = Array.from({ length: 18 }, (_, i) => i);
-  return (
-    <svg className="contours pointer-events-none absolute inset-0 h-full w-full opacity-[0.16]" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden>
-      {rings.map((i) => {
-        const r = 40 + i * 34;
-        const wobble = (a: number) => r + Math.sin(a * 3 + i * 0.7) * (8 + i * 1.6) + Math.cos(a * 5 - i) * 6;
-        let d = "";
-        for (let k = 0; k <= 72; k++) {
-          const a = (k / 72) * Math.PI * 2;
-          d += `${k ? "L" : "M"}${(820 + Math.cos(a) * wobble(a) * 1.25).toFixed(1)},${(360 + Math.sin(a) * wobble(a)).toFixed(1)}`;
-        }
-        return <path key={i} d={d + "Z"} fill="none" stroke={i % 5 === 0 ? "#fbbf24" : "#ffffff"} strokeWidth={i % 5 === 0 ? 1.4 : 0.8} />;
-      })}
-    </svg>
   );
 }
