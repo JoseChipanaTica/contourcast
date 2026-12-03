@@ -2,7 +2,7 @@ import type { Ref } from "react";
 import type { Cue } from "@/lib/types";
 import { CUE_STYLE } from "./theme";
 
-export function CaptionCard({ cue, ref }: { cue: Cue; ref?: Ref<HTMLDivElement> }) {
+export function CaptionCard({ cue, speaking = false, ref }: { cue: Cue; speaking?: boolean; ref?: Ref<HTMLDivElement> }) {
   const { color, label } = CUE_STYLE[cue.kind];
   return (
     <div
@@ -14,6 +14,17 @@ export function CaptionCard({ cue, ref }: { cue: Cue; ref?: Ref<HTMLDivElement> 
         <span className="font-mono text-[11px] uppercase tracking-[0.18em]" style={{ color }}>
           {label}
         </span>
+        {speaking && (
+          <span className="ml-auto inline-flex items-center gap-2 text-[11px] text-white/60" aria-label="Narrating">
+            <span className="voice-bars" aria-hidden>
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+            Narrating
+          </span>
+        )}
       </div>
       <div className="text-balance font-display text-2xl font-bold leading-[1.08] tracking-tight text-white sm:text-[30px]">
         {cue.text}

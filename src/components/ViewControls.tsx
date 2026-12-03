@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { CAMERA_STYLES, type CameraStyle } from "@/lib/camera";
 import { LIGHT_MODES, type LightMode } from "@/lib/light";
 
@@ -36,17 +35,7 @@ function Segmented<T extends string>({
   );
 }
 
-/** Camera style, lighting and pace: changes how the flyover looks, not what it says. */
-export function ViewControls({
-  camera,
-  onCamera,
-  light,
-  onLight,
-  lightNote,
-  pace,
-  onPace,
-  hasTimes,
-}: {
+export interface ViewSettings {
   camera: CameraStyle;
   onCamera: (c: CameraStyle) => void;
   light: LightMode;
@@ -56,40 +45,35 @@ export function ViewControls({
   pace: Pace;
   onPace: (p: Pace) => void;
   hasTimes: boolean;
-}) {
-  const [open, setOpen] = useState(false);
+}
+
+/** Camera style, lighting and pace: changes how the flyover looks, not what it says. */
+export function ViewPanel({ camera, onCamera, light, onLight, lightNote, pace, onPace, hasTimes }: ViewSettings) {
   return (
-    <div className="relative">
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="glass rounded-full px-4 py-2 text-sm hover:bg-black/70">
-        View
-      </button>
-      {open && (
-        <div className="glass absolute right-0 top-full z-20 mt-2 grid w-[300px] gap-4 rounded-2xl p-4 shadow-[0_20px_50px_rgb(0_0_0/0.45)]">
-          <Segmented
-            label="Camera"
-            value={camera}
-            onChange={onCamera}
-            options={(Object.keys(CAMERA_STYLES) as CameraStyle[]).map((id) => ({ id, label: CAMERA_STYLES[id].label }))}
-          />
-          <div>
-            <Segmented label="Light" value={light} onChange={onLight} options={LIGHT_MODES} />
-            <p className="mt-1.5 text-[11px] text-white/55">{lightNote}</p>
-          </div>
-          <div>
-            <Segmented
-              label="Pace"
-              value={hasTimes ? pace : "steady"}
-              onChange={onPace}
-              options={hasTimes ? [{ id: "steady", label: "Steady" }, { id: "real", label: "Real pace" }] : [{ id: "steady", label: "Steady" }]}
-            />
-            <p className="mt-1.5 text-[11px] text-white/55">
-              {hasTimes
-                ? "Real pace follows your GPX timestamps: the camera slows where you slowed."
-                : "This GPX has no timestamps, so the camera flies at a steady pace."}
-            </p>
-          </div>
-        </div>
-      )}
+    <div className="glass grid w-[300px] gap-4 rounded-2xl p-4 shadow-[0_20px_50px_rgb(0_0_0/0.45)]">
+      <Segmented
+        label="Camera"
+        value={camera}
+        onChange={onCamera}
+        options={(Object.keys(CAMERA_STYLES) as CameraStyle[]).map((id) => ({ id, label: CAMERA_STYLES[id].label }))}
+      />
+      <div>
+        <Segmented label="Light" value={light} onChange={onLight} options={LIGHT_MODES} />
+        <p className="mt-1.5 text-[11px] text-white/55">{lightNote}</p>
+      </div>
+      <div>
+        <Segmented
+          label="Pace"
+          value={hasTimes ? pace : "steady"}
+          onChange={onPace}
+          options={hasTimes ? [{ id: "steady", label: "Steady" }, { id: "real", label: "Real pace" }] : [{ id: "steady", label: "Steady" }]}
+        />
+        <p className="mt-1.5 text-[11px] text-white/55">
+          {hasTimes
+            ? "Real pace follows your GPX timestamps: the camera slows where you slowed."
+            : "This GPX has no timestamps, so the camera flies at a steady pace."}
+        </p>
+      </div>
     </div>
   );
 }

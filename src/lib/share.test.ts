@@ -12,6 +12,7 @@ const segments = detectSegments(profile, { waypoints: gpx.waypoints });
 const cues = [
   ...buildCues(profile, segments, "Mount Whitney Trail"),
   { id: "note-1", kind: "note" as const, at: 9700, text: "Lunch by the tarn", facts: {} },
+  { id: "spoken", kind: "summit" as const, at: 16500, text: "Top", narration: "You made it to the top.", facts: {} },
 ];
 const water = gpx.waypoints.filter((w) => w.kind === "water");
 
@@ -27,7 +28,9 @@ test("a shared flyover round-trips: track to within a metre, captions as shown, 
   expect(Math.abs(q.ele[i] - profile.ele[i])).toBeLessThanOrEqual(0.05);
   expect(Math.abs(q.time![i] - profile.time![i])).toBeLessThanOrEqual(500);
   expect(s.cues.map((c) => c.text)).toEqual(cues.map((c) => c.text));
-  expect(s.cues.at(-1)).toMatchObject({ kind: "note", at: 9700 });
+  expect(s.cues.find((c) => c.id === "note-1")).toMatchObject({ kind: "note", at: 9700 });
+  expect(s.cues.find((c) => c.id === "note-1")?.detail).toBeUndefined();
+  expect(s.cues.find((c) => c.id === "spoken")?.narration).toBe("You made it to the top.");
   expect(s.water.map((w) => w.name)).toEqual(water.map((w) => w.name));
 
   // Same length, distances and climbing as the sharer saw, so captions land in the same places.

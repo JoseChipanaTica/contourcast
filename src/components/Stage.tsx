@@ -17,10 +17,14 @@ import type { Cue } from "@/lib/types";
 import { CaptionCard } from "./CaptionCard";
 import { CaptionEditor, type CaptionEdits } from "./CaptionEditor";
 import { TitleCard } from "./TitleCard";
-import { ViewControls, type Pace } from "./ViewControls";
+import { Dock } from "./Dock";
+import { PauseIcon, PlayIcon, ReplayIcon, ShareIcon, UploadIcon } from "./icons";
+import type { Pace } from "./ViewControls";
 import { ElevationProfile, type ProfileHandle } from "./ElevationProfile";
+import { AudioBus } from "./audio";
 import { MusicBed } from "./music";
-import { createRecorder, VIDEO_FORMATS, type Recorder, type VideoFormat } from "./recorder";
+import { Narrator, type Voice } from "./narrator";
+import { createRecorder, type Recorder, type VideoFormat } from "./recorder";
 import { intensityAt } from "@/lib/music";
 import { LIME, ROUTE_AHEAD, ROUTE_DONE } from "./theme";
 
@@ -207,6 +211,7 @@ export default function Stage({
     /** A caption stays up (and the next one waits) while it's being read aloud. */
     speaking: false,
     speechId: 0,
+    prefetchAt: 0,
     style: "cinematic" as CameraStyle,
     prevStyle: "cinematic" as CameraStyle,
     /** 0→1 while gliding from prevStyle to style. */
@@ -236,31 +241,38 @@ export default function Stage({
   }, []);
 
   const [narrate, setNarrate] = useState(false);
+  /** Which caption is being spoken, and with which voice: shown on the caption card. */
+  const [speaking, setSpeaking] = useState<string | null>(null);
+  const [voice, setVoice] = useState<Voice | null>(null);
+
+  /** Shared audio (music + narration), created on the first click that needs it. */
+  const bus = useRef<AudioBus | null>(null);
+  const narrator = useRef<Narrator | null>(null);
+  const getBus = () => (bus.current ??= new AudioBus());
 
   const stopSpeech = useCallback(() => {
     st.current.speaking = false;
     st.current.speechId++;
-    if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+    narrator.current?.stop();
   }, []);
 
-  /** Reads a caption aloud with the browser's speech engine. Not captured in recordings. */
+  /** Reads a caption's narration; the caption stays up and the next waits until it's done. */
   const speak = useCallback((cue: Cue) => {
-    if (typeof speechSynthesis === "undefined") return;
+    const n = narrator.current;
+    if (!n) return;
     const s = st.current;
-    speechSynthesis.cancel();
     const id = ++s.speechId;
     const done = () => {
       if (s.speechId === id) s.speaking = false;
     };
-    const u = new SpeechSynthesisUtterance(narrationFor(cue));
-    u.lang = "en-US";
-    u.rate = 1.03;
-    u.onend = done;
-    u.onerror = done;
     s.speaking = true;
-    speechSynthesis.speak(u);
-    // Some engines never fire `end`; don't let a caption hang on screen forever.
-    setTimeout(done, 15_000);
+    setSpeaking(cue.id);
+    n.speak(cue.narration ?? narrationFor(cue), () => {
+      done();
+      setSpeaking((cur) => (cur === cue.id ? null : cur));
+    }).then((voice) => setVoice(voice));
+    // Never let a caption hang on screen if an engine forgets to say it's finished.
+    setTimeout(done, 20_000);
   }, []);
 
   const toggleMusic = useCallback(async () => {
@@ -271,7 +283,7 @@ export default function Stage({
       await m.stop();
       return;
     }
-    const m = new MusicBed();
+    const m = new MusicBed(getBus());
     music.current = m;
     setMusicOn(true);
     await m.start();
@@ -281,7 +293,11 @@ export default function Stage({
     const on = !st.current.narrate;
     st.current.narrate = on;
     setNarrate(on);
-    if (!on) stopSpeech();
+    if (on) {
+      const b = getBus();
+      void b.resume();
+      narrator.current ??= new Narrator(b);
+    } else stopSpeech();
   }, [stopSpeech]);
 
   const showCaption = useCallback((id: string | null) => {
@@ -417,12 +433,14 @@ export default function Stage({
     if (s.phase === "done") return replay();
     s.playing = !s.playing;
     setPlaying(s.playing);
-    if (typeof speechSynthesis !== "undefined") {
-      if (s.playing) speechSynthesis.resume();
-      else speechSynthesis.pause();
+    // Pausing the flyover pauses everything it plays.
+    if (s.playing) {
+      void bus.current?.resume();
+      narrator.current?.resume();
+    } else {
+      void bus.current?.suspend();
+      narrator.current?.pause();
     }
-    if (s.playing) music.current?.resume();
-    else music.current?.pause();
   }, [replay]);
 
   // Map setup + animation loop.
@@ -617,6 +635,12 @@ export default function Stage({
         hudTime.current.textContent = real != null ? `${formatHours(real)} in` : `≈ ${formatHours(seriesAt(profile, moving, s.d))} in`;
       }
       music.current?.update(intensityAt(profile, s.d), Boolean(s.shownId) || s.speaking);
+      // Fetch narration audio for the next ~25 s of flight so it's ready when the camera arrives.
+      if (s.narrate && narrator.current && now - s.prefetchAt > 1000) {
+        s.prefetchAt = now;
+        const horizon = s.d + cruise * 25;
+        for (const c of cuesRef.current) if (c.at >= s.d - 200 && c.at <= horizon) void narrator.current.prefetch(c.narration ?? narrationFor(c));
+      }
       if (s.light === "auto" && profile.time && now - s.lightAt > LIGHT_UPDATE_MS) {
         s.lightAt = now;
         applyLight(map, s.d);
@@ -627,9 +651,12 @@ export default function Stage({
 
     return () => {
       cancelAnimationFrame(raf);
-      if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+      narrator.current?.dispose();
+      narrator.current = null;
       void music.current?.stop();
       music.current = null;
+      void bus.current?.close();
+      bus.current = null;
       recorderRef.current?.cancel();
       map.remove();
       mapRef.current = null;
@@ -705,7 +732,7 @@ export default function Stage({
       profile,
       title: track.name,
       format,
-      audio: music.current?.stream,
+      audio: bus.current?.stream,
       getState: () => {
         const s = st.current;
         const p = map.project(pointAt(profile, s.d));
@@ -773,102 +800,75 @@ export default function Stage({
           </g>
         </svg>
 
-        <div className="pointer-events-none absolute left-4 top-4 sm:left-6 sm:top-5">
-          <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-lime">Contourcast</div>
-          <div className="mt-1 font-display text-lg font-bold leading-tight drop-shadow sm:text-2xl">{track.name}</div>
-          <div className="mt-1 flex gap-3 font-mono text-xs text-white/80 sm:text-sm">
-            <span ref={hudDist} />
-            <span ref={hudEle} className="text-lime" />
-            {!embedded && <span ref={hudTime} className="text-white/70" />}
+        {/* Top bar: what you're watching (left), the controls (centre), the track itself (right).
+            Below 2xl the controls take their own row so nothing crowds the title. */}
+        <div className="absolute inset-x-0 top-0 z-20 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 px-4 pt-4 sm:px-6 sm:pt-5 2xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+          <div className="pointer-events-none min-w-0">
+            <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-lime">Contourcast</div>
+            <div className="mt-1 truncate font-display text-lg font-bold leading-tight drop-shadow sm:text-2xl">{track.name}</div>
+            <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-xs text-white/80 sm:text-sm">
+              <span ref={hudDist} />
+              <span ref={hudEle} className="text-lime" />
+              {!embedded && <span ref={hudTime} className="text-white/70" />}
+            </div>
+            {!embedded && aiStatus !== "template" && (
+              <div className="mt-1.5 text-[11px] text-white/55">{aiStatus === "pending" ? "Claude is writing captions…" : "Captions by Claude"}</div>
+            )}
           </div>
-          {!embedded && aiStatus !== "template" && (
-            <div className="mt-1.5 text-[11px] text-white/55">{aiStatus === "pending" ? "Claude is writing captions…" : "Captions by Claude"}</div>
-          )}
-        </div>
 
-        <div className="absolute right-4 top-4 flex flex-wrap items-center justify-end gap-2 sm:right-6 sm:top-5">
-          {!embedded && (
-            <ViewControls
-              camera={camera}
-              onCamera={chooseCamera}
-              light={light}
-              onLight={chooseLight}
-              lightNote={lightNote}
-              pace={pace}
-              onPace={choosePace}
-              hasTimes={Boolean(profile.time)}
-            />
-          )}
-          {edits && (
-            <button onClick={() => setEditing((e) => !e)} aria-pressed={editing} className={`rounded-full px-4 py-2 text-sm ${editing ? "bg-lime font-semibold text-lime-ink" : "glass hover:bg-black/70"}`}>
-              Edit captions
-            </button>
-          )}
-          {!embedded && (
-            <button
-              onClick={toggleMusic}
-              aria-pressed={musicOn}
-              title="A generated score that ducks under captions and builds on climbs. Included in recordings."
-              className={`rounded-full px-3.5 py-2 text-sm ${musicOn ? "bg-lime font-semibold text-lime-ink" : "glass hover:bg-black/70"}`}
-            >
-              Music
-            </button>
-          )}
-          {!embedded && (
-            <button
-              onClick={toggleNarration}
-              aria-pressed={narrate}
-              title="Read captions aloud with your browser's voice. Recorded videos are silent for now."
-              className={`rounded-full px-3.5 py-2 text-sm ${narrate ? "bg-lime font-semibold text-lime-ink" : "glass hover:bg-black/70"}`}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
-                  {narrate ? <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /> : <path d="M16 9.5l5 5M21 9.5l-5 5" />}
-                </svg>
-                Narration
-              </span>
-            </button>
-          )}
-          <button onClick={togglePlay} className="glass rounded-full px-4 py-2 text-sm font-medium hover:bg-black/70">
-            {phase === "done" ? "Replay" : playing ? "Pause" : "Play"}
-          </button>
           {embedded ? (
-            <a href="/fly?sample" className="rounded-full bg-lime px-4 py-2 text-sm font-semibold text-lime-ink hover:brightness-110">
-              Open full screen
-            </a>
+            <div className="flex items-center gap-2">
+              <button onClick={togglePlay} aria-label={playing ? "Pause" : "Play"} className="glass grid h-10 w-10 place-items-center rounded-full hover:bg-black/70">
+                {phase === "done" ? <ReplayIcon /> : playing ? <PauseIcon /> : <PlayIcon />}
+              </button>
+              <a href="/fly?sample" className="rounded-full bg-lime px-4 py-2.5 text-sm font-semibold text-lime-ink hover:brightness-110">
+                Open full screen
+              </a>
+            </div>
           ) : (
             <>
-              <div className="glass hidden rounded-full p-1 sm:flex" role="group" aria-label="Video format">
-                {VIDEO_FORMATS.map((f) => (
-                  <button
-                    key={f}
-                    onClick={() => setFormat(f)}
-                    disabled={recording !== "idle"}
-                    aria-pressed={format === f}
-                    className={`rounded-full px-2.5 py-1 font-mono text-xs ${format === f ? "bg-lime text-lime-ink" : "text-white/70 hover:text-white"}`}
-                  >
-                    {f}
-                  </button>
-                ))}
+              <div className="col-span-2 row-start-2 flex min-w-0 justify-start sm:justify-center 2xl:col-span-1 2xl:col-start-2 2xl:row-start-1">
+                <Dock
+                  playing={playing}
+                  done={phase === "done"}
+                  onTogglePlay={togglePlay}
+                  musicOn={musicOn}
+                  onMusic={toggleMusic}
+                  narrate={narrate}
+                  onNarrate={toggleNarration}
+                  voice={voice}
+                  view={{
+                    camera,
+                    onCamera: chooseCamera,
+                    light,
+                    onLight: chooseLight,
+                    lightNote,
+                    pace,
+                    onPace: choosePace,
+                    hasTimes: Boolean(profile.time),
+                  }}
+                  editing={editing}
+                  onEdit={edits ? () => setEditing((e) => !e) : undefined}
+                  format={format}
+                  onFormat={setFormat}
+                  recording={phase === "loading" ? "saving" : recording}
+                  onRecord={record}
+                />
               </div>
-              <button
-                onClick={record}
-                disabled={recording !== "idle" || phase === "loading"}
-                className="rounded-full bg-rose/90 px-4 py-2 text-sm font-semibold text-[#1a0508] hover:bg-rose disabled:opacity-60"
-              >
-                {recording === "recording" ? "● Recording…" : recording === "saving" ? "Saving…" : "● Record video"}
-              </button>
-              {onShare && (
-                <button onClick={share} className="glass rounded-full px-4 py-2 text-sm hover:bg-black/70">
-                  Share
-                </button>
-              )}
-              {onNewTrack && (
-                <button onClick={onNewTrack} className="glass rounded-full px-4 py-2 text-sm hover:bg-black/70">
-                  New track
-                </button>
-              )}
+              <div className="col-start-2 row-start-1 flex items-center gap-2 justify-self-end 2xl:col-start-3">
+                {onShare && (
+                  <button onClick={share} className="glass inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm hover:bg-black/70" title="Copy a link that replays this flyover">
+                    <ShareIcon />
+                    <span className="hidden sm:inline">Share</span>
+                  </button>
+                )}
+                {onNewTrack && (
+                  <button onClick={onNewTrack} className="glass inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm hover:bg-black/70" title="Fly a different track">
+                    <UploadIcon />
+                    <span className="hidden sm:inline">New track</span>
+                  </button>
+                )}
+              </div>
             </>
           )}
         </div>
@@ -880,11 +880,11 @@ export default function Stage({
         )}
 
         <div className="pointer-events-none absolute bottom-6 left-4 right-4 sm:bottom-8 sm:left-8">
-          {caption && <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} />}
+          {caption && <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} speaking={speaking === caption.id} />}
         </div>
 
         {shared && (
-          <div role="status" className="glass absolute left-1/2 top-20 z-30 w-[min(520px,calc(100%-2rem))] -translate-x-1/2 rounded-2xl p-4 text-sm shadow-[0_20px_50px_rgb(0_0_0/0.45)]">
+          <div role="status" className="glass absolute left-1/2 top-36 z-30 2xl:top-24 w-[min(520px,calc(100%-2rem))] -translate-x-1/2 rounded-2xl p-4 text-sm shadow-[0_20px_50px_rgb(0_0_0/0.45)]">
             <div className="flex items-start gap-3">
               <p className="flex-1">
                 <b>{shared.copied ? "Link copied." : "Copy this link to share the flyover."}</b>{" "}

@@ -24,7 +24,7 @@ export function CaptionEditor({
   const field = "w-full rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-sm text-white outline-none focus:border-lime/70";
 
   return (
-    <aside className="glass absolute bottom-3 right-3 top-[76px] z-30 flex w-[min(380px,calc(100%-1.5rem))] flex-col rounded-2xl shadow-[0_20px_50px_rgb(0_0_0/0.5)]">
+    <aside className="glass absolute bottom-3 right-3 top-36 z-30 2xl:top-24 flex w-[min(380px,calc(100%-1.5rem))] flex-col rounded-2xl shadow-[0_20px_50px_rgb(0_0_0/0.5)]">
       <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
         <h2 className="font-display text-base font-bold">Captions</h2>
         <button onClick={onClose} className="rounded-full px-2.5 py-1 text-sm text-white/70 hover:bg-white/10 hover:text-white">

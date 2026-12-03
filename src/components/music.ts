@@ -1,42 +1,40 @@
 import { CHORD_SECONDS, chordAt, midiToHz, musicLevel } from "@/lib/music";
+import type { AudioBus } from "./audio";
 
 /** Overall volume; the music is a bed under the captions, not the show. */
 const MASTER = 0.18;
 
 /**
  * A soft generated pad and bass. Chords crossfade every few seconds; `update` sets intensity (filter
- * opens, level rises on climbs) and ducks under captions. Also feeds a MediaStream so recordings
- * carry the music.
+ * opens, level rises on climbs) and ducks under captions. Plays through the shared AudioBus, so
+ * recordings carry it.
  */
 export class MusicBed {
-  private ctx = new AudioContext();
-  private out = this.ctx.createGain();
-  private level = this.ctx.createGain();
-  private filter = this.ctx.createBiquadFilter();
-  private recordTap = this.ctx.createMediaStreamDestination();
+  private ctx: AudioContext;
+  private out: GainNode;
+  private level: GainNode;
+  private filter: BiquadFilterNode;
   private voices: { oscs: OscillatorNode[]; gain: GainNode }[] = [];
   private chordTimer = 0;
   private startedAt = 0;
   private lastKey = "";
 
-  constructor() {
+  constructor(private bus: AudioBus) {
+    this.ctx = bus.ctx;
+    this.out = this.ctx.createGain();
+    this.level = this.ctx.createGain();
+    this.filter = this.ctx.createBiquadFilter();
     this.filter.type = "lowpass";
     this.filter.frequency.value = 900;
     this.filter.Q.value = 0.7;
     this.level.gain.value = 0;
     this.out.gain.value = MASTER;
     this.filter.connect(this.level).connect(this.out);
-    this.out.connect(this.ctx.destination);
-    this.out.connect(this.recordTap);
-  }
-
-  /** The music as an audio track, for MediaRecorder. */
-  get stream(): MediaStream {
-    return this.recordTap.stream;
+    this.out.connect(bus.input);
   }
 
   async start() {
-    await this.ctx.resume();
+    await this.bus.resume();
     this.startedAt = this.ctx.currentTime;
     this.playChord(chordAt(0));
     this.chordTimer = window.setInterval(() => this.playChord(chordAt(this.ctx.currentTime - this.startedAt)), CHORD_SECONDS * 1000);
@@ -79,18 +77,11 @@ export class MusicBed {
     this.filter.frequency.setTargetAtTime(500 + intensity * 2200, now, 1.5);
   }
 
-  pause() {
-    void this.ctx.suspend();
-  }
-
-  resume() {
-    void this.ctx.resume();
-  }
-
   async stop() {
     window.clearInterval(this.chordTimer);
     this.level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3);
     await new Promise((r) => setTimeout(r, 600));
-    await this.ctx.close();
+    for (const v of this.voices) v.oscs.forEach((o) => o.stop());
+    this.out.disconnect();
   }
 }

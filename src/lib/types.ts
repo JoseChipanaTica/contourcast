@@ -140,6 +140,8 @@ export interface Cue {
   text: string;
   /** Supporting stats line. */
   detail?: string;
+  /** What the narrator says here (from Claude); without it the caption itself is read. */
+  narration?: string;
   /** Facts handed to the LLM so it can rewrite the caption without inventing numbers. */
   facts: Record<string, string | number>;
 }

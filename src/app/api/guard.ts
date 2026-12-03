@@ -1,4 +1,4 @@
-// Cheap protections for the one route that spends API credit. They work without any setup;
+// Cheap protections for the routes that spend API credit (captions, narration). They work without any setup;
 // a Vercel Firewall rate-limit rule is the stronger, cross-instance layer on top.
 
 /** True when the request comes from a page on this same site (browsers always send Origin on a POST fetch). */

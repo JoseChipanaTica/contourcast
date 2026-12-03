@@ -119,7 +119,7 @@ export async function fetchAiCaptions(
   track: AnalyzedTrack,
   signal?: AbortSignal,
   cues: Cue[] = track.cues,
-): Promise<Map<string, { text: string; detail: string }>> {
+): Promise<Map<string, { text: string; detail: string; narration?: string }>> {
   const res = await fetch("/api/captions", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -137,6 +137,6 @@ export async function fetchAiCaptions(
     }),
   });
   if (!res.ok) return new Map();
-  const body = (await res.json()) as { captions: { id: string; text: string; detail: string }[] };
-  return new Map(body.captions.map((c) => [c.id, { text: c.text, detail: c.detail }]));
+  const body = (await res.json()) as { captions: { id: string; text: string; detail: string; narration?: string }[] };
+  return new Map(body.captions.map((c) => [c.id, { text: c.text, detail: c.detail, narration: c.narration || undefined }]));
 }

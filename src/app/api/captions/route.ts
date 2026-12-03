@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { clientIp, createRateLimiter, isSameOrigin } from "./guard";
+import { clientIp, createRateLimiter, isSameOrigin } from "../guard";
 
 const MODEL = "claude-opus-5-5";
 
@@ -31,24 +31,29 @@ const CaptionsSchema = z.object({
       id: z.string(),
       text: z.string(),
       detail: z.string(),
+      narration: z.string(),
     }),
   ),
 });
 
-const SYSTEM = `You write the on-screen captions for a cinematic 3D flyover of a hiking or trail-running route. Each caption appears for about three seconds as the camera reaches that point, over aerial footage, so it has to land at a glance.
+const SYSTEM = `You write the captions and the voice-over for a cinematic 3D flyover of a hiking or trail-running route. As the camera reaches each moment, a caption card appears over the aerial footage and a narrator speaks one line.
 
-Voice: an experienced trail guide giving a pre-trip briefing. Punchy, concrete, a little dramatic, never cheesy. Think "Brutal 300 m climb starts here", "False summit ahead — 120 m still to go", "Last water for 8 km".
+Voice: an experienced trail guide giving a pre-trip briefing. Calm, confident, concrete, a little dramatic, never cheesy or salesy.
+
+For every cue return:
+- "text": the headline on the card. At most 42 characters. It must land at a glance: lead with the thing that matters ("Last water for 6.9 km", "False summit: 300 m still to go"). No trailing full stop.
+- "detail": one supporting line under it, at most 64 characters: the most useful numbers.
+- "narration": what the narrator says, 1 or 2 short sentences, 12 to 28 words. It plays while the card is on screen, so add to it rather than read it out: give the context or the advice a guide would ("Fill every bottle here. From the tarn it's six point nine kilometres of dry switchbacks to the top."). Write it to be spoken: units in words (metres, kilometres, percent), no symbols, no abbreviations, numbers rounded the way people say them.
 
 Rules:
-- "text" is the headline, at most 42 characters. "detail" is one supporting line, at most 64 characters.
 - Use only the numbers and names given in each cue's facts. You may round them, but never invent landmarks, water sources, hazards, or place names that are not in the facts.
-- Don't add directions (left, right, north, uphill side), times, weather or trail conditions: the facts don't include them.
+- Don't add directions (left, right, north, uphill side), times of day, weather or trail conditions: the facts don't include them.
 - Landmark facts mean exactly this: peak_name is the summit itself; top_place_name is a landmark near the top of that climb; nearby_place is a landmark near that moment, not the moment itself ("near Trail Crest", not "Trail Crest is the false summit"). Don't attach a landmark name to a different moment.
 - moving_time_min is an estimate of walking time without breaks; say "about" when you use it.
-- Metric units. No emoji. No hashtags.
+- Metric units. No emoji. No hashtags. No exclamation marks.
 - Keep each cue's meaning: a false-summit cue still warns about the false summit, a water cue still tells people about water.
-- Vary the wording across cues so the flyover doesn't sound repetitive; the draft captions are a factual baseline, not a template to copy.
-- The "start" cue sets the scene for the whole route.
+- The narration is one continuous voice-over: the "start" cue opens it by setting the scene for the whole route, the last cue closes it, and lines in between can refer back ("the long climb you started at the portal"). Don't open two lines the same way.
+- The draft captions are a factual baseline, not a template to copy.
 - Return one caption for every cue id you were given.`;
 
 export async function POST(request: Request) {
@@ -84,7 +89,7 @@ export async function POST(request: Request) {
     }
     const known = new Set(cues.map((c) => c.id));
     const captions = response.parsed_output.captions.filter(
-      (c) => known.has(c.id) && c.text.trim().length > 0 && c.text.length <= 60,
+      (c) => known.has(c.id) && c.text.trim().length > 0 && c.text.length <= 60 && c.narration.length <= 320,
     );
     return Response.json({ captions, source: "claude" });
   } catch (error) {

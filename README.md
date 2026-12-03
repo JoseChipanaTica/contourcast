@@ -20,7 +20,7 @@ Turn a flat Strava line into a short cinematic trailer of your hike or run that 
 - **Edit the captions.** Rewrite or remove any caption, or add your own at the camera's position, before you record.
 - **Music.** Turn on **Music** for a score generated in your browser: it builds on climbs and ducks under every caption, and it's included in recorded videos.
 - **Share a link.** **Share** copies a link that replays the flyover with your captions. The route is compressed into the link itself (after the `#`), so nothing is stored on a server.
-- **Narration.** Turn on **Narration** to have each caption read aloud by your browser's voice as the camera reaches it. (Recorded videos are silent for now.)
+- **Narration.** Turn on **Narration** for a voice-over: Claude writes a spoken line for each moment and an ElevenLabs voice through [Vercel AI Gateway](https://vercel.com/ai-gateway) reads it as the camera arrives, with the music ducking underneath. It's included in recorded videos. Each line is generated once and cached. Without gateway access it falls back to your browser's voice.
 - **Elevation profile synced with the camera.** Click or drag the profile to jump the camera anywhere on the route.
 - **Record a video.** One click replays the flyover and saves an MP4 (WebM in browsers that can't record MP4) with the captions and profile in the frame. Pick 16:9, 9:16 for Reels and TikTok, or 1:1.
 

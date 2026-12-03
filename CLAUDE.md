@@ -46,8 +46,13 @@ that makes that moment better.
   re-measuring 20 m samples cuts switchback corners and shifts every caption. Music is generated with
   Web Audio (`lib/music.ts` plan, `components/music.ts` engine) and mixed into recordings.
 - Don't add `@garmin/fitsdk`: its license limits use to internal business purposes.
-- Narration uses the Web Speech API (`src/lib/narration.ts` makes captions speakable). It can't
-  be captured by `MediaRecorder`, so recordings are silent. The recorder takes a `VideoFormat`
+- Narration: Claude returns a `narration` line per cue with the captions; `/api/narration` voices it
+  through AI Gateway (`ai` SDK `generateSpeech`, ElevenLabs Flash v2.5, MP3) and the CDN caches each
+  line by URL. Auth: `AI_GATEWAY_API_KEY`, else the Vercel OIDC token. Music and narration share one
+  `AudioBus` (Web Audio) that also feeds the recorder. If the route fails, `Narrator` falls back to the
+  Web Speech API, which recordings can't capture. Edited captions drop Claude's narration.
+- The /fly controls live in `Dock.tsx` (playback | sound | view + captions | record); Share and New
+  track sit apart on the right. Centered in the top bar at 2xl, on their own row below that. The recorder takes a `VideoFormat`
   (16:9, 9:16, 1:1); `Stage` reframes the map to that shape while recording.
 
 ## Conventions

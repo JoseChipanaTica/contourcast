@@ -31,7 +31,8 @@ interface Wire {
   z: number[];
   t0?: number;
   t?: number[];
-  c: [string, Cue["kind"], number, string, string?][];
+  /** id, kind, distance, text, detail ("" if none), narration (optional; added later, so old links lack it). */
+  c: [string, Cue["kind"], number, string, string?, string?][];
   w: [number, number, string][];
 }
 
@@ -67,7 +68,11 @@ export async function encodeShare(name: string, p: Profile, cues: Cue[], water: 
     x: delta(p.coords.map(([lng]) => Math.round(lng * COORD_SCALE))),
     y: delta(p.coords.map(([, lat]) => Math.round(lat * COORD_SCALE))),
     z: delta(p.ele.map((e) => Math.round(e * ELE_SCALE))),
-    c: cues.map((c) => [c.id, c.kind, Math.round(c.at), c.text, ...(c.detail ? [c.detail] : [])] as Wire["c"][number]),
+    c: cues.map((c): Wire["c"][number] =>
+      c.narration
+        ? [c.id, c.kind, Math.round(c.at), c.text, c.detail ?? "", c.narration]
+        : [c.id, c.kind, Math.round(c.at), c.text, c.detail ?? ""],
+    ),
     w: water.map((w) => [Math.round(w.lng * COORD_SCALE), Math.round(w.lat * COORD_SCALE), w.name]),
   };
   if (p.time) {
@@ -107,7 +112,15 @@ export async function decodeShare(fragment: string): Promise<SharedFlyover> {
     ...(ts ? { time: ts.map((t) => (wire.t0! + t) * 1000) } : {}),
   };
   const water: Waypoint[] = wire.w.map(([x, y, name]) => ({ lng: x / COORD_SCALE, lat: y / COORD_SCALE, name, kind: "water" }));
-  const cues: Cue[] = wire.c.map(([id, kind, at, text, detail]) => ({ id, kind, at, text, ...(detail ? { detail } : {}), facts: {} }));
+  const cues: Cue[] = wire.c.map(([id, kind, at, text, detail, narration]) => ({
+    id,
+    kind,
+    at,
+    text,
+    ...(detail ? { detail } : {}),
+    ...(narration ? { narration } : {}),
+    facts: {},
+  }));
   return { name: wire.n, profile, water, cues };
 }
 

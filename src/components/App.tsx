@@ -41,7 +41,8 @@ function shownCues(s: Ready): Cue[] {
   const edited = s.cues.flatMap((c) => {
     const o = s.overrides[c.id];
     if (o === null) return [];
-    return o ? [{ ...c, text: o.text, detail: o.detail }] : [c];
+    // An edited caption is read as written, not with the narration Claude wrote for the old one.
+    return o ? [{ ...c, text: o.text, detail: o.detail, narration: undefined }] : [c];
   });
   return [...edited, ...s.notes].sort((a, b) => a.at - b.at);
 }
@@ -99,11 +100,11 @@ export default function App() {
       setState((s) => (s.status === "ready" && s.key === key ? fn(s) : s));
 
     // What Claude wrote, keyed by cue id + facts so it survives the cue list being rebuilt below.
-    const written = new Map<string, { text: string; detail: string }>();
+    const written = new Map<string, { text: string; detail: string; narration?: string }>();
     const applyWritten = (cues: Cue[]) =>
       cues.map((c) => {
         const u = written.get(cueKey(c));
-        return u ? { ...c, text: u.text, detail: u.detail || c.detail } : c;
+        return u ? { ...c, text: u.text, detail: u.detail || c.detail, narration: u.narration } : c;
       });
     const ask = async (t: AnalyzedTrack, cues: Cue[]) => {
       const upgrades = await fetchAiCaptions(t, abort.signal, cues);
