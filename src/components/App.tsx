@@ -32,6 +32,8 @@ const SAMPLE = {
 type Written = Record<string, { text: string; detail?: string; narration?: string }>;
 
 const LANGUAGE_KEY = "cc-lang";
+/** Where the service worker keeps files shared to the installed app (public/sw.js). */
+const SHARE_CACHE = "cc-share";
 
 /** The language picked on this browser before, else the browser's own if we support it. */
 function savedLanguage(): LanguageCode {
@@ -270,6 +272,36 @@ export default function App() {
     [load],
   );
 
+  /** What a share brought to the import screen when it can't fly straight away (photos only, or a link). */
+  const [prefill, setPrefill] = useState<{ key: number; link?: string; photos?: File[] }>({ key: 0 });
+
+  const openShare = useCallback(
+    async (link: string | undefined, hasFiles: boolean) => {
+      let files: File[] = [];
+      if (hasFiles && "caches" in window) {
+        const cache = await caches.open(SHARE_CACHE);
+        const keys = await cache.keys();
+        files = await Promise.all(
+          keys.map(async (req) => {
+            const res = (await cache.match(req))!;
+            const name = decodeURIComponent(res.headers.get("x-file-name") ?? "shared");
+            return new File([await res.blob()], name, { type: res.headers.get("content-type") ?? "" });
+          }),
+        );
+        await caches.delete(SHARE_CACHE);
+      }
+      const photos = files.filter(isImageFile);
+      const track = files.find((f) => !isImageFile(f));
+      if (track) {
+        await loadFile(track);
+        if (photos.length) await addPhotos(photos, 0);
+        return;
+      }
+      setPrefill({ key: Date.now(), link, photos });
+    },
+    [loadFile, addPhotos],
+  );
+
   // The sample flies with the captions shipped for it, so the demo never waits on (or pays for) Claude.
   // They're in English; in any other language Claude writes them like for any other track.
   const loadSample = useCallback(async () => {
@@ -336,10 +368,23 @@ export default function App() {
       }, 0);
       return () => clearTimeout(t);
     }
-    if (!new URLSearchParams(window.location.search).has("sample")) return;
+    const params = new URLSearchParams(window.location.search);
+    // Shared to the installed app (Android): the service worker kept the files on the device; a shared
+    // link (what the Strava and AllTrails apps share) comes in the URL.
+    if (params.has("shared") || params.has("link")) {
+      window.history.replaceState(null, "", "/fly");
+      const t = setTimeout(() => void openShare(params.get("link") ?? undefined, params.has("shared")), 0);
+      return () => clearTimeout(t);
+    }
+    if (!params.has("sample")) return;
     const t = setTimeout(loadSample, 0);
     return () => clearTimeout(t);
-  }, [load, loadSample]);
+  }, [load, loadSample, openShare]);
+
+  // The service worker only receives shares (see public/sw.js); development runs without it.
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }, []);
 
   /** A link that replays this flyover, captions as shown, with nothing stored on a server. */
   const share = useCallback(async () => {
@@ -373,6 +418,9 @@ export default function App() {
         />
       ) : (
         <ImportScreen
+          key={prefill.key}
+          initialLink={prefill.link}
+          initialPhotos={prefill.photos}
           analyzing={state.status === "analyzing"}
           error={state.status === "idle" ? state.error : undefined}
           onFly={(track, photos) => void loadFile(track).then(() => (photos.length ? addPhotos(photos, 0) : undefined))}

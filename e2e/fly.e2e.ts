@@ -116,3 +116,31 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("switch", { name: "Narration" })).toBeInViewport();
   });
 });
+
+test.describe("shared to the installed app (Android share target)", () => {
+  /** Posts a share the way Android does, through the page's service worker. */
+  async function share(page: Page, fields: { text?: string; file?: string }) {
+    await page.goto("/fly");
+    await page.waitForFunction(() => navigator.serviceWorker?.controller);
+    await page.evaluate((text) => {
+      const form = document.createElement("form");
+      Object.assign(form, { method: "post", action: "/fly/share", enctype: "multipart/form-data" });
+      form.innerHTML = '<input type="file" name="files" id="share-files"><input name="text">';
+      (form.elements.namedItem("text") as HTMLInputElement).value = text ?? "";
+      document.body.append(form);
+    }, fields.text);
+    if (fields.file) await page.locator("#share-files").setInputFiles(fields.file);
+    await page.evaluate(() => (document.querySelector('form[action="/fly/share"]') as HTMLFormElement).submit());
+  }
+
+  test("a shared track opens straight in the flyover", async ({ page }) => {
+    await share(page, { file: "e2e/fixtures/short.tcx" });
+    await expect(page.getByText("Test Ridge").first()).toBeVisible();
+    await expect(page.getByRole("toolbar", { name: "Flyover controls" })).toBeVisible();
+  });
+
+  test("a shared Strava link opens the import screen ready to download", async ({ page }) => {
+    await share(page, { text: "Check out my hike on Strava https://www.strava.com/activities/777" });
+    await expect(page.getByRole("link", { name: /Download its GPX from Strava/ })).toHaveAttribute("href", "https://www.strava.com/activities/777/export_gpx");
+  });
+});

@@ -23,16 +23,24 @@ export function ImportScreen({
   error,
   onFly,
   onSample,
+  initialLink,
+  initialPhotos,
 }: {
+  /** Brought by a share to the installed app. */
+  initialLink?: string;
+  initialPhotos?: File[];
   analyzing: boolean;
   error?: string;
   onFly: (track: File, photos: File[]) => void;
   onSample: () => void;
 }) {
   const [track, setTrack] = useState<File | null>(null);
-  const [photos, setPhotos] = useState<Picked[]>([]);
-  const [linkText, setLinkText] = useState("");
-  const [link, setLink] = useState<Exclude<TrackLink, { service: "short" }> | null>(null);
+  const [photos, setPhotos] = useState<Picked[]>(() => (initialPhotos ?? []).filter(isImageFile).map((file) => ({ file, preview: URL.createObjectURL(file) })));
+  const [linkText, setLinkText] = useState(initialLink ?? "");
+  const [link, setLink] = useState<Exclude<TrackLink, { service: "short" }> | null>(() => {
+    const parsed = initialLink ? parseTrackLink(initialLink) : null;
+    return parsed?.service === "short" ? null : parsed;
+  });
   const [linkNote, setLinkNote] = useState<string | null>(null);
   const trackInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -72,6 +80,14 @@ export function ImportScreen({
     setLink(parsed);
     if (!parsed && text.trim()) setLinkNote("Paste a Strava activity link or an AllTrails recording or trail link.");
   };
+
+  // A share link from the app has to be followed to its page first.
+  const followed = useRef(false);
+  useEffect(() => {
+    if (followed.current || !initialLink || parseTrackLink(initialLink)?.service !== "short") return;
+    followed.current = true;
+    void readLink(initialLink);
+  });
 
   const step = "flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-semibold transition";
   const quiet = `${step} border border-line-2 bg-panel-2 hover:border-lime/70`;

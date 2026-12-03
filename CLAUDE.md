@@ -73,6 +73,9 @@ that makes that moment better.
 - Import (`ImportScreen.tsx`): a track file or a pasted Strava/AllTrails link (`lib/links.ts` turns it into the
   site's own GPX download; `/api/resolve-link` follows app share links like strava.app.link), optional photos,
   then "Fly it". Neither site lets us fetch the track for the user, so the file still comes through the browser.
+- Installable (`app/manifest.ts`). On Android the installed app is a share target: `public/sw.js` takes the POST to
+  `/fly/share`, keeps files in the `cc-share` cache (never uploaded) and redirects to `/fly?shared=N` or `?link=…`;
+  `App.openShare` flies a shared track or prefills the import screen. The SW registers in production only.
 - Phones (below `sm`, `components/phone.ts`): the rail becomes a bottom bar (`--bar-h`), its panels and the caption
   editor open as solid sheets above it, the strip is shorter, the map credit starts collapsed and videos default to
   9:16. `.glass` lives in `@layer components` so per-element utilities can override it.
