@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CaptionsIcon, FilmIcon, MusicIcon, PeakIcon, ShareIcon, UploadIcon, ViewIcon, VoiceIcon } from "@/components/icons";
 import { HeroFlyover } from "@/components/landing/HeroFlyover";
 import { SampleRedirect } from "@/components/landing/SampleRedirect";
 import { ThemeToggle } from "@/components/landing/ThemeToggle";
@@ -9,12 +10,23 @@ const REPO = "https://github.com/JoseChipanaTica/contourcast";
 const fmt = (n: number, digits = 0) => n.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
 const STEPS = [
-  ["Parse and resample", "The GPX is parsed in your browser and resampled every 20 m. Elevation is smoothed so GPS jitter isn't counted as climbing."],
+  ["Parse and resample", "Your GPX, TCX, KML or FIT file is read in your browser and resampled every 20 m. Elevation is smoothed so GPS jitter isn't counted as climbing."],
   ["Find the moments", "Climbs and descents, false summits with a real dip after them, water gaps, and exposed sections measured from the terrain beside the trail."],
-  ["Write captions", "Template captions are ready instantly. Claude gets only the facts for each moment and rewrites them as a trail briefing."],
+  ["Write the story", "Template captions are ready instantly. Claude gets only the facts for each moment and writes the captions and a spoken line for each, voiced through AI Gateway."],
   ["Fly", "A drone camera planned ahead from the terrain dives in, follows the route and slows down while you read each caption."],
-  ["Record", "One click replays the flyover and saves an MP4 with the captions and elevation profile in the frame."],
+  ["Record", "One click replays the flyover and saves an MP4 with the captions, profile, narration and music, in 16:9, 9:16 or 1:1."],
 ] as const;
+
+const FEATURES = [
+  { icon: <VoiceIcon />, title: "Narrated voice-over", text: "A guide's voice reads each moment as the camera reaches it, and the caption stays up until it's done." },
+  { icon: <MusicIcon />, title: "Music that climbs", text: "A score generated in your browser builds before a steep climb and ducks under every caption." },
+  { icon: <FilmIcon />, title: "Video in three shapes", text: "Record 16:9 for YouTube, 9:16 for Reels and TikTok, or 1:1 for feeds, with sound." },
+  { icon: <ShareIcon />, title: "Share a link", text: "The whole flyover, captions included, lives in the link itself. Nothing is stored on a server." },
+  { icon: <ViewIcon />, title: "Camera, light and pace", text: "Cinematic, low or high camera; the sun where and when you hiked; real pace from your timestamps." },
+  { icon: <CaptionsIcon />, title: "Your words", text: "Rewrite any caption or add your own moments before you record." },
+  { icon: <PeakIcon />, title: "Real landmarks", text: "Peaks, passes, huts and lakes from OpenStreetMap are labelled, and water stops filled in when your file has none." },
+  { icon: <UploadIcon />, title: "Any track file", text: "GPX, TCX, KML or FIT from Strava, Garmin, Komoot, AllTrails or Google Earth." },
+];
 
 export default async function Home() {
   const s = await getSampleStats();
@@ -39,7 +51,7 @@ export default async function Home() {
             Contourcast
           </Link>
           <nav className="mx-auto hidden gap-1 rounded-full border border-line bg-pill p-1.5 backdrop-blur md:flex" aria-label="Sections">
-            {[["#flyover", "Flyover"], ["#how", "How it works"], ["#open-source", "Open source"]].map(([href, label]) => (
+            {[["#flyover", "Flyover"], ["#features", "Features"], ["#how", "How it works"], ["#open-source", "Open source"]].map(([href, label]) => (
               <a key={href} href={href} className="rounded-full px-4 py-1.5 text-sm text-muted hover:bg-panel-2 hover:text-fg">
                 {label}
               </a>
@@ -67,8 +79,8 @@ export default async function Home() {
               <span className="text-headline-accent">GPX</span>
             </h1>
             <p className="max-w-[58ch] text-[clamp(15px,1.6vw,18px)] text-muted">
-              Drop in a track. Contourcast dives into the 3D terrain, flies your route like a drone and calls out the
-              climbs, false summits and last water just before the camera gets there.
+              Drop in a track. Contourcast dives into the 3D terrain, flies your route like a drone, and a narrator calls
+              out the climbs, false summits and last water just before the camera gets there.
             </p>
             <div className="flex flex-wrap justify-center gap-2.5">
               <Link href="/fly?sample" className="rounded-full bg-lime px-5 py-2.5 text-sm font-semibold text-lime-ink shadow-[0_0_36px_rgb(223_242_122/0.22)] hover:brightness-110">
@@ -92,6 +104,26 @@ export default async function Home() {
             </div>
             <HeroFlyover />
           </div>
+        </section>
+
+        <section id="features" className="mx-auto max-w-[1240px] px-4 py-16 sm:px-6">
+          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">What it does</p>
+          <h2 className="mt-3.5 text-balance font-display text-[clamp(30px,4.4vw,52px)] font-extrabold leading-[1.02] tracking-tight [font-stretch:112%]">
+            A trailer for your hike,
+            <br />
+            not just a line on a map
+          </h2>
+          <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {FEATURES.map((f) => (
+              <li key={f.title} className="grid content-start gap-2 rounded-[18px] border border-line bg-panel p-5">
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-lime/15 text-accent" aria-hidden>
+                  {f.icon}
+                </span>
+                <b className="mt-1 font-semibold">{f.title}</b>
+                <p className="text-[13.5px] text-muted">{f.text}</p>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section id="how" className="mx-auto max-w-[1240px] px-4 py-16 sm:px-6">

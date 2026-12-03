@@ -7,11 +7,18 @@ import { analyzeGpx, type AnalyzedTrack } from "@/lib/analyze";
 
 const Stage = dynamic(() => import("../Stage"), { ssr: false });
 
-const SAMPLE = { url: "/samples/mount-whitney.gpx", name: "Mount Whitney Trail" };
+const SAMPLE = {
+  url: "/samples/mount-whitney.gpx",
+  /** Claude-written captions and narration, generated once and shipped with the site. */
+  captions: "/samples/mount-whitney.captions.json",
+  name: "Mount Whitney Trail",
+};
+
+type Written = Record<string, { text: string; detail?: string; narration?: string }>;
 
 /**
  * The live demo in the landing hero. Shows a still frame until the hero scrolls into view, then
- * flies the sample with template captions (no Claude call per visitor).
+ * flies the sample with captions and narration Claude wrote once (no Claude call per visitor).
  */
 export function HeroFlyover() {
   const box = useRef<HTMLDivElement>(null);
@@ -24,9 +31,17 @@ export function HeroFlyover() {
     const io = new IntersectionObserver(async ([entry]) => {
       if (!entry.isIntersecting) return;
       io.disconnect();
-      const xml = await (await fetch(SAMPLE.url)).text();
+      const [xml, written] = await Promise.all([
+        fetch(SAMPLE.url).then((r) => r.text()),
+        fetch(SAMPLE.captions)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j: { captions?: Written } | null) => j?.captions ?? {})
+          .catch((): Written => ({})),
+      ]);
       const t = await analyzeGpx(xml, SAMPLE.name);
-      if (!cancelled) setTrack(t);
+      // Same cue ids as the app produces; anything the analysis no longer emits is simply ignored.
+      const cues = t.cues.map((c) => (written[c.id] ? { ...c, ...written[c.id] } : c));
+      if (!cancelled) setTrack({ ...t, cues });
     });
     io.observe(el);
     return () => {

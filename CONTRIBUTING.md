@@ -23,9 +23,10 @@ bun test                       # analysis core
 bun run lint
 bun run typecheck              # generates Next.js route types, then tsc
 bun run build
+bun run test:e2e               # browser tests against that build (Playwright, Chromium)
 ```
 
-CI runs the same four commands. For anything visual, fly the sample and record a short clip to check the
+CI runs the same commands. For anything visual, fly the sample and record a short clip to check the
 recording still matches the screen.
 
 ## Where things live

@@ -1,0 +1,66 @@
+{
+  "route": "Mount Whitney Trail",
+  "note": "Claude-written captions and narration for the landing demo; regenerate after changing the analysis or the prompt.",
+  "captions": {
+    "start": {
+      "text": "Mount Whitney Trail: 16.6 km to 4411 m",
+      "detail": "+1931 m gain · -62 m loss · from 2541 m to 4411 m",
+      "narration": "This is the Mount Whitney Trail. Sixteen and a half kilometres, nearly two thousand metres of climbing, and a finish at four thousand four hundred metres."
+    },
+    "climb-1": {
+      "text": "1620 m climb starts right here",
+      "detail": "13.1 km at 12% avg · max 26% · about 4 h 04",
+      "narration": "There's no warm-up. The main climb begins at the first step and runs thirteen kilometres, about four hours of walking. Pace yourself from the start."
+    },
+    "water-start": {
+      "text": "No water for the first 6 km",
+      "detail": "First source: Outpost Camp stream",
+      "narration": "Carry what you need from the car. Your first chance to refill is the stream at Outpost Camp, six kilometres up."
+    },
+    "water-1": {
+      "text": "Water: Outpost Camp stream",
+      "detail": "Next source in 0.8 km",
+      "narration": "Your first refill since the start. Drink well here, though another source sits less than a kilometre further on."
+    },
+    "water-2": {
+      "text": "Water: Mirror Lake",
+      "detail": "Next source in 2.9 km",
+      "narration": "Mirror Lake offers another top-up. From here it's just under three kilometres to the next water, with an exposed stretch in between."
+    },
+    "exposure-1": {
+      "text": "Exposed: 180 m beside 47° slopes",
+      "detail": "180 m long · side slopes up to 47°",
+      "narration": "The first exposed section. The ground falls away steeply beside the trail, so slow down and place every step deliberately."
+    },
+    "water-3": {
+      "text": "Last water for 6.9 km",
+      "detail": "Trail Camp tarn · last reliable water · fill up",
+      "narration": "Fill every bottle at the Trail Camp tarn. Beyond here it's nearly seven kilometres with no reliable water, all the way to the summit."
+    },
+    "exposure-2": {
+      "text": "Exposed: 260 m beside 50° slopes",
+      "detail": "260 m long · side slopes up to 50°",
+      "narration": "This is the longest and steepest exposure on the route. Keep your attention on the trail and your hands free if you need them."
+    },
+    "exposure-4": {
+      "text": "Exposed: 180 m beside 45° slopes",
+      "detail": "180 m long · side slopes up to 45°",
+      "narration": "One more exposed stretch before the crest. Fatigue builds at this altitude, so don't let your focus slip now."
+    },
+    "false-summit-1": {
+      "text": "False summit: 300 m still to go",
+      "detail": "4158 m · drops 50 m · 3.4 km to the real top",
+      "narration": "The long climb you started at the trailhead ends here, but this isn't the top. You'll lose fifty metres, then climb three hundred more."
+    },
+    "climb-2": {
+      "text": "Final 300 m climb to the summit",
+      "detail": "3.1 km at 10% avg · max 16% · about 53 min",
+      "narration": "The last push. Three kilometres at a steady ten percent, about fifty minutes of walking. Breathe deep and keep a rhythm you can hold."
+    },
+    "summit": {
+      "text": "Summit: 4411 m",
+      "detail": "16.6 km · about 5 h moving time from the start",
+      "narration": "You've reached the top of Mount Whitney, about five hours of walking from the start. Rest, refuel, and save energy for the long way down."
+    }
+  }
+}

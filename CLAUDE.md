@@ -12,6 +12,9 @@ that makes that moment better.
 
 - `bun dev` — dev server on :3000
 - `bun test` — unit tests (analysis core in `src/lib/**/*.test.ts`)
+- `bun run test:e2e` — Playwright browser tests in `e2e/*.e2e.ts` (needs `bun run build`; CI runs them)
+- The landing demo uses `public/samples/mount-whitney.captions.json` (Claude captions + narration written
+  once). Regenerate it after changing the analysis or the caption prompt.
 - `bun run lint` / `bun run typecheck` — lint and typecheck (`next typegen` first, so it works on a clean clone)
 - `bun run build` — production build
 

@@ -48,3 +48,8 @@ next-env.d.ts
 /IDEA.md
 /PLAN.md
 /ROADMAP.md
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+  <Courses><Course><Name>Test Ridge</Name><Track>
+    <Trackpoint><Time>2026-07-01T06:00:00Z</Time><Position><LatitudeDegrees>45.9000</LatitudeDegrees><LongitudeDegrees>7.0000</LongitudeDegrees></Position><AltitudeMeters>1500</AltitudeMeters></Trackpoint>
+    <Trackpoint><Time>2026-07-01T06:10:00Z</Time><Position><LatitudeDegrees>45.9060</LatitudeDegrees><LongitudeDegrees>7.0040</LongitudeDegrees></Position><AltitudeMeters>1620</AltitudeMeters></Trackpoint>
+    <Trackpoint><Time>2026-07-01T06:20:00Z</Time><Position><LatitudeDegrees>45.9120</LatitudeDegrees><LongitudeDegrees>7.0080</LongitudeDegrees></Position><AltitudeMeters>1750</AltitudeMeters></Trackpoint>
+    <Trackpoint><Time>2026-07-01T06:30:00Z</Time><Position><LatitudeDegrees>45.9180</LatitudeDegrees><LongitudeDegrees>7.0120</LongitudeDegrees></Position><AltitudeMeters>1880</AltitudeMeters></Trackpoint>
+    <Trackpoint><Time>2026-07-01T06:40:00Z</Time><Position><LatitudeDegrees>45.9240</LatitudeDegrees><LongitudeDegrees>7.0160</LongitudeDegrees></Position><AltitudeMeters>2000</AltitudeMeters></Trackpoint>
+  </Track></Course></Courses>
+</TrainingCenterDatabase>

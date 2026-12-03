@@ -18,7 +18,7 @@ import { CaptionCard } from "./CaptionCard";
 import { CaptionEditor, type CaptionEdits } from "./CaptionEditor";
 import { TitleCard } from "./TitleCard";
 import { Rail } from "./Rail";
-import { PauseIcon, PlayIcon, ReplayIcon, ShareIcon, UploadIcon } from "./icons";
+import { PauseIcon, PlayIcon, ReplayIcon, ShareIcon, UploadIcon, VoiceIcon } from "./icons";
 import type { Pace } from "./ViewControls";
 import { ElevationProfile, type ProfileHandle } from "./ElevationProfile";
 import { AudioBus } from "./audio";
@@ -821,7 +821,19 @@ export default function Stage({
               <button onClick={togglePlay} aria-label={playing ? "Pause" : "Play"} className="glass grid h-10 w-10 place-items-center rounded-full hover:bg-black/70">
                 {phase === "done" ? <ReplayIcon /> : playing ? <PauseIcon /> : <PlayIcon />}
               </button>
-              <a href="/fly?sample" className="rounded-full bg-lime px-4 py-2.5 text-sm font-semibold text-lime-ink hover:brightness-110">
+              <button
+                onClick={() => {
+                  const on = !(narrate || musicOn);
+                  if (narrate !== on) toggleNarration();
+                  if (musicOn !== on) void toggleMusic();
+                }}
+                aria-pressed={narrate || musicOn}
+                className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold ${narrate || musicOn ? "bg-lime text-lime-ink" : "glass hover:bg-black/70"}`}
+              >
+                <VoiceIcon />
+                {narrate || musicOn ? "Sound on" : "Play with sound"}
+              </button>
+              <a href="/fly?sample" className="hidden rounded-full bg-lime px-4 py-2.5 text-sm font-semibold text-lime-ink hover:brightness-110 sm:inline-flex">
                 Open full screen
               </a>
             </div>

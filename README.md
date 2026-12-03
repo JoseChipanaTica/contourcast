@@ -8,7 +8,7 @@ Turn a flat Strava line into a short cinematic trailer of your hike or run that 
 
 ![Contourcast flying the Mount Whitney Trail](docs/demo.gif)
 
-*Mount Whitney Trail: the camera follows the glowing route up toward Trail Camp, where Claude's caption warns "Trail Camp tarn: fill every bottle. Last reliable water. Nothing for the next 6.9 km". Below the map, the elevation profile fills in as the camera moves.*
+*Mount Whitney Trail: the camera climbs the switchbacks above Trail Camp as the narrator warns "Last water for 6.9 km: fill every bottle at the Trail Camp tarn". The route ahead is dashed, the part already flown glows, and the elevation profile fills in below. Recorded with Contourcast's own Record button (the GIF is silent; the MP4 has narration and music).*
 
 ## What it does
 

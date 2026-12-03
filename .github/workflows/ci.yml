@@ -22,3 +22,14 @@ jobs:
       - run: bun run typecheck
       # No ANTHROPIC_API_KEY here: the build must work without it (template captions).
       - run: bun run build
+      # Browser tests against the production build. WebGL runs in software (SwiftShader) here.
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

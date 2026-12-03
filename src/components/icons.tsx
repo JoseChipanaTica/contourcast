@@ -74,3 +74,9 @@ export const FilmIcon = () => (
     <path d="M7 6v12M17 6v12M3 10h4M3 14h4M17 10h4M17 14h4" />
   </Icon>
 );
+export const PeakIcon = () => (
+  <Icon>
+    <path d="M3 19l6.5-11 3.5 6 2-3 6 8z" />
+    <path d="M9.5 8l1.5 2.5" />
+  </Icon>
+);

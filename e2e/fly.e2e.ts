@@ -1,0 +1,61 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function flySample(page: Page) {
+  await page.goto("/fly?sample");
+  await expect(page.getByRole("toolbar", { name: "Flyover controls" })).toBeVisible();
+  // The first caption appears during the dive.
+  await expect(page.locator(".caption-in").first()).toBeVisible();
+}
+
+test("upload screen accepts every supported format", async ({ page }) => {
+  await page.goto("/fly");
+  await expect(page.getByText("Drop a track file here")).toBeVisible();
+  await expect(page.locator("input[type=file]")).toHaveAttribute("accept", /\.tcx.*\.kml.*\.fit/);
+});
+
+test("flies the sample; the rail's panels and format picker work", async ({ page }) => {
+  await flySample(page);
+  await expect(page.getByText("Mount Whitney Trail").first()).toBeVisible();
+
+  await page.getByRole("button", { name: "View" }).click();
+  await expect(page.getByRole("group", { name: "Camera" })).toBeVisible();
+  await page.getByRole("button", { name: "High" }).click();
+  await expect(page.getByRole("button", { name: "High" })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("group", { name: "Camera" })).toBeHidden();
+
+  await page.getByRole("button", { name: /Video format/ }).click();
+  await page.getByRole("button", { name: /9:16/ }).click();
+  await expect(page.getByRole("button", { name: /Video format/ })).toHaveAttribute("aria-label", "Video format: 9:16");
+
+  await page.getByRole("button", { name: "Music" }).click();
+  await expect(page.getByRole("button", { name: "Music" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("captions can be edited, and a share link replays them", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await flySample(page);
+
+  await page.getByRole("button", { name: "Edit captions" }).click();
+  await page.locator("#new-caption").fill("Lunch by the tarn");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.locator('input[aria-label="Caption"][value="Lunch by the tarn"]')).toHaveCount(1);
+  await page.getByRole("button", { name: "Done" }).click();
+
+  await page.getByRole("button", { name: /Share/ }).click();
+  const link = await page.getByLabel("Share link").inputValue();
+  expect(link).toMatch(/\/fly#t=[A-Za-z0-9_-]+$/);
+
+  const viewer = await context.newPage();
+  await viewer.goto(link);
+  await expect(viewer.getByRole("toolbar", { name: "Flyover controls" })).toBeVisible();
+  await viewer.getByRole("button", { name: "Edit captions" }).click();
+  await expect(viewer.locator('input[aria-label="Caption"][value="Lunch by the tarn"]')).toHaveCount(1);
+});
+
+test("a TCX file flies too", async ({ page }) => {
+  await page.goto("/fly");
+  await page.locator("input[type=file]").setInputFiles("e2e/fixtures/short.tcx");
+  await expect(page.getByText("Test Ridge").first()).toBeVisible();
+  await expect(page.getByRole("toolbar", { name: "Flyover controls" })).toBeVisible();
+});
