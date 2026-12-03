@@ -32,6 +32,8 @@ export function createRecorder(opts: {
   profile: Profile;
   title: string;
   format?: VideoFormat;
+  /** Audio to mix into the video (the music bed), if any. */
+  audio?: MediaStream | null;
   getState: () => {
     d: number;
     caption: Cue | null;
@@ -45,7 +47,7 @@ export function createRecorder(opts: {
     tint: { color: string; opacity: number } | null;
   };
 }): Recorder {
-  const { map, profile, title, getState, format = "16:9" } = opts;
+  const { map, profile, title, getState, format = "16:9", audio } = opts;
   const src = map.getCanvas();
   // Fixed output shapes, whatever the window is: 16:9 for YouTube and the web, 9:16 for Reels and
   // TikTok, 1:1 for feeds. The caller reframes the map to the same shape so nothing is upscaled.
@@ -80,8 +82,11 @@ export function createRecorder(opts: {
   area.lineTo(0, stripY + stripH);
   area.closePath();
 
-  const mimeType = MIME_TYPES.find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
+  const withAudio = Boolean(audio?.getAudioTracks().length);
+  const types = withAudio ? ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/webm;codecs=vp9,opus", ...MIME_TYPES] : MIME_TYPES;
+  const mimeType = types.find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
   const stream = out.captureStream(FPS);
+  if (withAudio) audio!.getAudioTracks().forEach((t) => stream.addTrack(t));
   const rec = new MediaRecorder(stream, {
     mimeType,
     videoBitsPerSecond: BITRATE,

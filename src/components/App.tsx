@@ -3,7 +3,9 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { analyzeGpx, cueKey, fetchAiCaptions, withOsm, type AnalyzedTrack } from "@/lib/analyze";
+import { analyzeGpx, analyzeProfile, analyzeTrack, cueKey, fetchAiCaptions, withOsm, type AnalyzedTrack } from "@/lib/analyze";
+import { decodeShare, encodeShare, shareFragment } from "@/lib/share";
+import { ACCEPTED_EXTENSIONS, parseTrackFile } from "@/lib/formats";
 import type { Cue } from "@/lib/types";
 
 const Stage = dynamic(() => import("./Stage"), {
@@ -72,18 +74,24 @@ export default function App() {
   const aiAbort = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(async (xml: string, filename: string) => {
+  /**
+   * `read` turns the input into an analysed track (plus, for a shared link, the captions as shared);
+   * errors become a message on the upload screen.
+   */
+  const load = useCallback(async (read: () => Promise<{ track: AnalyzedTrack; sharedCues?: Cue[] }>, filename: string) => {
     aiAbort.current?.abort();
     setState({ status: "analyzing", name: filename });
     let track: AnalyzedTrack;
+    let sharedCues: Cue[] | undefined;
     try {
-      track = await analyzeGpx(xml, filename);
+      ({ track, sharedCues } = await read());
     } catch (e) {
       setState({ status: "idle", error: (e as Error).message });
       return;
     }
     const key = Date.now();
-    setState({ status: "ready", track, cues: track.cues, ai: "pending", key, overrides: {}, notes: [] });
+    // A shared link brings its captions exactly as the sharer saw them: no Claude call.
+    setState({ status: "ready", track, cues: sharedCues ?? track.cues, ai: sharedCues ? "template" : "pending", key, overrides: {}, notes: [] });
 
     const abort = new AbortController();
     aiAbort.current = abort;
@@ -106,6 +114,14 @@ export default function App() {
       return upgrades.size > 0;
     };
 
+    if (sharedCues) {
+      // Landmarks still come from OpenStreetMap; the captions stay as shared.
+      withOsm(track, abort.signal)
+        .then((upgraded) => upgraded && update((s) => ({ ...s, track: upgraded })))
+        .catch(() => {});
+      return;
+    }
+
     const claude = ask(track, track.cues).catch(() => false);
     claude.then((ok) => update((s) => ({ ...s, ai: ok ? "claude" : "template", cues: applyWritten(s.cues) })));
 
@@ -126,18 +142,16 @@ export default function App() {
 
   const loadFile = useCallback(
     async (file: File) => {
-      if (!/\.gpx$/i.test(file.name) && !file.type.includes("gpx") && !file.type.includes("xml")) {
-        setState({ status: "idle", error: "Drop a .gpx file — export one from Strava, Garmin, Komoot or AllTrails." });
-        return;
-      }
-      load(await file.text(), file.name);
+      const buf = await file.arrayBuffer();
+      load(async () => ({ track: await analyzeTrack(await parseTrackFile(file.name, buf), file.name) }), file.name);
     },
     [load],
   );
 
   const loadSample = useCallback(async () => {
     const res = await fetch(SAMPLE.url);
-    load(await res.text(), SAMPLE.name);
+    const xml = await res.text();
+    load(async () => ({ track: await analyzeGpx(xml, SAMPLE.name) }), SAMPLE.name);
   }, [load]);
 
   // Drop a GPX anywhere, any time — including mid-flyover.
@@ -172,12 +186,32 @@ export default function App() {
     };
   }, [loadFile]);
 
-  // `/?sample` jumps straight into the demo flyover.
+  // `/fly?sample` jumps straight into the demo flyover; `/fly#t=…` opens a shared one.
   useEffect(() => {
+    const fragment = shareFragment(window.location.hash);
+    if (fragment) {
+      const t = setTimeout(() => {
+        load(async () => {
+          const shared = await decodeShare(fragment);
+          return { track: await analyzeProfile(shared.profile, shared.water, shared.name), sharedCues: shared.cues };
+        }, "Shared flyover");
+      }, 0);
+      return () => clearTimeout(t);
+    }
     if (!new URLSearchParams(window.location.search).has("sample")) return;
     const t = setTimeout(loadSample, 0);
     return () => clearTimeout(t);
-  }, [loadSample]);
+  }, [load, loadSample]);
+
+  /** A link that replays this flyover, captions as shown, with nothing stored on a server. */
+  const share = useCallback(async () => {
+    if (state.status !== "ready") return "";
+    const water = state.track.waypoints.filter((w) => w.kind === "water");
+    const fragment = await encodeShare(state.track.name, state.track.profile, shownCues(state), water);
+    const url = `${window.location.origin}/fly#t=${fragment}`;
+    window.history.replaceState(null, "", `/fly#t=${fragment}`);
+    return url;
+  }, [state]);
 
   return (
     <>
@@ -187,8 +221,12 @@ export default function App() {
           track={state.track}
           cues={cues}
           aiStatus={state.ai}
-          onNewTrack={() => setState({ status: "idle" })}
+          onNewTrack={() => {
+            window.history.replaceState(null, "", "/fly");
+            setState({ status: "idle" });
+          }}
           edits={edits}
+          onShare={share}
         />
       ) : (
         <Landing
@@ -202,7 +240,7 @@ export default function App() {
       <input
         ref={fileInput}
         type="file"
-        accept=".gpx,application/gpx+xml,application/xml,text/xml"
+        accept={[...ACCEPTED_EXTENSIONS, "application/gpx+xml", "application/vnd.google-earth.kml+xml", "application/xml", "text/xml"].join(",")}
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -266,8 +304,8 @@ function Landing({
               </div>
             ) : (
               <>
-                <div className="font-display text-xl font-bold">Drop a .gpx file here</div>
-                <div className="mt-1 text-sm text-muted">or click to choose one · Strava, Garmin, Komoot, AllTrails</div>
+                <div className="font-display text-xl font-bold">Drop a track file here</div>
+                <div className="mt-1 text-sm text-muted">GPX, TCX, KML or FIT · or click to choose one</div>
               </>
             )}
           </button>

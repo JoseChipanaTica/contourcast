@@ -5,7 +5,7 @@ import { parseGpx } from "./gpx";
 import { fetchOsm, osmPlaces, osmWaterWaypoints } from "./osm";
 import { buildProfile, withElevation } from "./profile";
 import { detectSegments } from "./segments";
-import type { Cue, Place, Profile, Segments, Waypoint } from "./types";
+import type { Cue, ParsedGpx, Place, Profile, Segments, Waypoint } from "./types";
 
 export interface AnalyzedTrack {
   name: string;
@@ -31,14 +31,25 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([promise, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 }
 
-export async function analyzeGpx(xml: string, fallbackName: string): Promise<AnalyzedTrack> {
-  const gpx = parseGpx(xml);
+export function analyzeGpx(xml: string, fallbackName: string): Promise<AnalyzedTrack> {
+  return analyzeTrack(parseGpx(xml), fallbackName);
+}
+
+/** Analyse a track from any format (see formats.ts). */
+export async function analyzeTrack(gpx: ParsedGpx, fallbackName: string): Promise<AnalyzedTrack> {
   let profile = buildProfile(gpx.points);
 
   if (!profile.hasElevation) {
     const ele = await withTimeout(sampleElevations(profile.coords), DEM_TIMEOUT_MS * 2);
     if (ele && ele.every(Number.isFinite)) profile = withElevation({ ...profile, ele }, true);
   }
+  const name = gpx.name ?? fallbackName.replace(/\.(gpx|tcx|kml|fit)$/i, "").replace(/[-_]+/g, " ");
+  return analyzeProfile(profile, gpx.waypoints, name);
+}
+
+/** Analyse an already-built profile (a shared link carries one, so distances match the sharer's exactly). */
+export async function analyzeProfile(profile: Profile, waypoints: Waypoint[], name: string): Promise<AnalyzedTrack> {
+  const gpx = { waypoints };
 
   // One terrain lookup for every style's probe points, so switching style mid-flight is instant.
   const styles = Object.keys(CAMERA_STYLES) as CameraStyle[];
@@ -49,7 +60,6 @@ export async function analyzeGpx(xml: string, fallbackName: string): Promise<Ana
     withTimeout(sampleElevations(probes.flat()).catch(() => null), DEM_TIMEOUT_MS),
   ]);
   const segments = detectSegments(profile, { waypoints: gpx.waypoints, lateralSlope });
-  const name = gpx.name ?? fallbackName.replace(/\.gpx$/i, "").replace(/[-_]+/g, " ");
 
   let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity;
   for (const [lng, lat] of profile.coords) {

@@ -3,7 +3,7 @@ import type { ParsedGpx, TrackPoint, Waypoint } from "./types";
 // Regex-based on purpose: GPX is a tiny, regular format, and this keeps the parser runnable in
 // `bun test` and on the server without a DOM.
 
-const WATER_WORDS =
+export const WATER_WORDS =
   /\b(water|drinking|spring|fountain|tap|refill|creek|stream|brook|lake|tarn|river|well|brunnen|fuente|agua|eau|source|fontana)\b/i;
 
 const POINT_RE = /<(trkpt|rtept)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g;
@@ -14,7 +14,7 @@ function attr(attrs: string, name: string): number {
   return m ? Number(m[1]) : NaN;
 }
 
-function tag(body: string | undefined, name: string): string | undefined {
+export function tag(body: string | undefined, name: string): string | undefined {
   if (!body) return undefined;
   const m = body.match(new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)</${name}>`));
   return m ? decode(m[1].trim()) : undefined;

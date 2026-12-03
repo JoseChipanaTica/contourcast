@@ -19,7 +19,9 @@ import { CaptionEditor, type CaptionEdits } from "./CaptionEditor";
 import { TitleCard } from "./TitleCard";
 import { ViewControls, type Pace } from "./ViewControls";
 import { ElevationProfile, type ProfileHandle } from "./ElevationProfile";
+import { MusicBed } from "./music";
 import { createRecorder, VIDEO_FORMATS, type Recorder, type VideoFormat } from "./recorder";
+import { intensityAt } from "@/lib/music";
 import { LIME, ROUTE_AHEAD, ROUTE_DONE } from "./theme";
 
 const EXAGGERATION = 1.35;
@@ -120,6 +122,7 @@ export default function Stage({
   onNewTrack,
   embedded = false,
   edits,
+  onShare,
 }: {
   track: AnalyzedTrack;
   cues: Cue[];
@@ -129,6 +132,8 @@ export default function Stage({
   embedded?: boolean;
   /** Caption editing callbacks; without them there's no editor. */
   edits?: CaptionEdits;
+  /** Builds a share link for this flyover. */
+  onShare?: () => Promise<string>;
 }) {
   const { profile } = track;
   const mapEl = useRef<HTMLDivElement>(null);
@@ -157,6 +162,9 @@ export default function Stage({
   const [lightNote, setLightNote] = useState("");
   const [pace, setPace] = useState<Pace>("steady");
   const [editing, setEditing] = useState(false);
+  const [shared, setShared] = useState<{ url: string; copied: boolean } | null>(null);
+  const [musicOn, setMusicOn] = useState(false);
+  const music = useRef<MusicBed | null>(null);
   const moving = useMemo(() => movingHours(profile), [profile]);
   const realTotal = elapsedHoursAt(profile, profile.total);
 
@@ -253,6 +261,20 @@ export default function Stage({
     speechSynthesis.speak(u);
     // Some engines never fire `end`; don't let a caption hang on screen forever.
     setTimeout(done, 15_000);
+  }, []);
+
+  const toggleMusic = useCallback(async () => {
+    if (music.current) {
+      const m = music.current;
+      music.current = null;
+      setMusicOn(false);
+      await m.stop();
+      return;
+    }
+    const m = new MusicBed();
+    music.current = m;
+    setMusicOn(true);
+    await m.start();
   }, []);
 
   const toggleNarration = useCallback(() => {
@@ -399,6 +421,8 @@ export default function Stage({
       if (s.playing) speechSynthesis.resume();
       else speechSynthesis.pause();
     }
+    if (s.playing) music.current?.resume();
+    else music.current?.pause();
   }, [replay]);
 
   // Map setup + animation loop.
@@ -592,6 +616,7 @@ export default function Stage({
         const real = s.pace === "real" ? elapsedHoursAt(profile, s.d) : null;
         hudTime.current.textContent = real != null ? `${formatHours(real)} in` : `≈ ${formatHours(seriesAt(profile, moving, s.d))} in`;
       }
+      music.current?.update(intensityAt(profile, s.d), Boolean(s.shownId) || s.speaking);
       if (s.light === "auto" && profile.time && now - s.lightAt > LIGHT_UPDATE_MS) {
         s.lightAt = now;
         applyLight(map, s.d);
@@ -603,6 +628,8 @@ export default function Stage({
     return () => {
       cancelAnimationFrame(raf);
       if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+      void music.current?.stop();
+      music.current = null;
       recorderRef.current?.cancel();
       map.remove();
       mapRef.current = null;
@@ -650,6 +677,17 @@ export default function Stage({
     };
   }, [track.places]);
 
+  const share = useCallback(async () => {
+    if (!onShare) return;
+    const url = await onShare();
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    } catch {}
+    setShared({ url, copied });
+  }, [onShare]);
+
   const caption = captionId ? cues.find((c) => c.id === captionId) ?? null : null;
 
   const record = useCallback(async () => {
@@ -667,6 +705,7 @@ export default function Stage({
       profile,
       title: track.name,
       format,
+      audio: music.current?.stream,
       getState: () => {
         const s = st.current;
         const p = map.project(pointAt(profile, s.d));
@@ -742,14 +781,12 @@ export default function Stage({
             <span ref={hudEle} className="text-lime" />
             {!embedded && <span ref={hudTime} className="text-white/70" />}
           </div>
+          {!embedded && aiStatus !== "template" && (
+            <div className="mt-1.5 text-[11px] text-white/55">{aiStatus === "pending" ? "Claude is writing captions…" : "Captions by Claude"}</div>
+          )}
         </div>
 
         <div className="absolute right-4 top-4 flex flex-wrap items-center justify-end gap-2 sm:right-6 sm:top-5">
-          {!embedded && aiStatus !== "template" && (
-            <span className="glass hidden rounded-full px-3 py-1.5 text-xs text-white/70 sm:inline">
-              {aiStatus === "pending" ? "Claude is writing captions…" : "Captions by Claude"}
-            </span>
-          )}
           {!embedded && (
             <ViewControls
               camera={camera}
@@ -765,6 +802,16 @@ export default function Stage({
           {edits && (
             <button onClick={() => setEditing((e) => !e)} aria-pressed={editing} className={`rounded-full px-4 py-2 text-sm ${editing ? "bg-lime font-semibold text-lime-ink" : "glass hover:bg-black/70"}`}>
               Edit captions
+            </button>
+          )}
+          {!embedded && (
+            <button
+              onClick={toggleMusic}
+              aria-pressed={musicOn}
+              title="A generated score that ducks under captions and builds on climbs. Included in recordings."
+              className={`rounded-full px-3.5 py-2 text-sm ${musicOn ? "bg-lime font-semibold text-lime-ink" : "glass hover:bg-black/70"}`}
+            >
+              Music
             </button>
           )}
           {!embedded && (
@@ -812,6 +859,11 @@ export default function Stage({
               >
                 {recording === "recording" ? "● Recording…" : recording === "saving" ? "Saving…" : "● Record video"}
               </button>
+              {onShare && (
+                <button onClick={share} className="glass rounded-full px-4 py-2 text-sm hover:bg-black/70">
+                  Share
+                </button>
+              )}
               {onNewTrack && (
                 <button onClick={onNewTrack} className="glass rounded-full px-4 py-2 text-sm hover:bg-black/70">
                   New track
@@ -830,6 +882,21 @@ export default function Stage({
         <div className="pointer-events-none absolute bottom-6 left-4 right-4 sm:bottom-8 sm:left-8">
           {caption && <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} />}
         </div>
+
+        {shared && (
+          <div role="status" className="glass absolute left-1/2 top-20 z-30 w-[min(520px,calc(100%-2rem))] -translate-x-1/2 rounded-2xl p-4 text-sm shadow-[0_20px_50px_rgb(0_0_0/0.45)]">
+            <div className="flex items-start gap-3">
+              <p className="flex-1">
+                <b>{shared.copied ? "Link copied." : "Copy this link to share the flyover."}</b>{" "}
+                <span className="text-white/70">Anyone with it can watch this route with your captions. The route lives in the link itself; nothing is stored on a server.</span>
+              </p>
+              <button onClick={() => setShared(null)} className="rounded-full px-2 text-white/60 hover:text-white" aria-label="Close">
+                ✕
+              </button>
+            </div>
+            <input readOnly value={shared.url} onFocus={(e) => e.currentTarget.select()} aria-label="Share link" className="mt-3 w-full rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 font-mono text-xs text-white/80" />
+          </div>
+        )}
 
         {editing && edits && (
           <CaptionEditor cues={cues} getPosition={() => st.current.d} onClose={() => setEditing(false)} {...edits} />

@@ -40,6 +40,12 @@ that makes that moment better.
   One Overpass query (`fetchOsm`) returns water and named places; `withOsm` upgrades the track.
 - User caption edits live in `App` as overrides + notes on top of the generated cues, so Claude or
   OSM upgrades never overwrite them; notes (`kind: "note"`) are never sent to Claude.
+- Phase 4: `formats.ts` turns TCX, KML and FIT (via `fit-file-parser`, MIT) into the same `ParsedGpx`;
+  `analyzeTrack(parsed)` / `analyzeProfile(profile)` are the entry points. `share.ts` puts the measured
+  profile + shown captions in the URL fragment (`/fly#t=…`); it ships the profile itself because
+  re-measuring 20 m samples cuts switchback corners and shifts every caption. Music is generated with
+  Web Audio (`lib/music.ts` plan, `components/music.ts` engine) and mixed into recordings.
+- Don't add `@garmin/fitsdk`: its license limits use to internal business purposes.
 - Narration uses the Web Speech API (`src/lib/narration.ts` makes captions speakable). It can't
   be captured by `MediaRecorder`, so recordings are silent. The recorder takes a `VideoFormat`
   (16:9, 9:16, 1:1); `Stage` reframes the map to that shape while recording.
