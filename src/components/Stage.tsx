@@ -180,6 +180,8 @@ export default function Stage({
   const { profile } = track;
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  /** The map's one "load" has fired: markers added later can go straight on. */
+  const mapLoaded = useRef(false);
   const profileRef = useRef<ProfileHandle>(null);
   const hudDist = useRef<HTMLSpanElement>(null);
   const hudEle = useRef<HTMLSpanElement>(null);
@@ -586,6 +588,7 @@ export default function Stage({
     const s = st.current;
 
     map.on("load", () => {
+      mapLoaded.current = true;
       map.addSource("route", {
         type: "geojson",
         lineMetrics: true,
@@ -765,6 +768,7 @@ export default function Stage({
       recorderRef.current?.cancel();
       map.remove();
       mapRef.current = null;
+      mapLoaded.current = false;
     };
     // The map is created once per track; Stage is keyed by track in the parent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -803,7 +807,7 @@ export default function Stage({
         return new Marker({ element: el, anchor: "bottom" }).setLngLat(pointAt(profile, c.at)).addTo(map);
       });
     };
-    if (map.isStyleLoaded()) add();
+    if (mapLoaded.current) add();
     else map.once("load", add);
     return () => {
       map.off("load", add);
@@ -827,8 +831,8 @@ export default function Stage({
         return new Marker({ element: el, anchor: "left", offset: [-10, 0] }).setLngLat([pl.lng, pl.lat]).addTo(map);
       });
     };
-    // `loaded()` stays false while tiles stream in during the flight; the style is what matters.
-    if (map.isStyleLoaded()) add();
+    // Not `isStyleLoaded()`: it's false whenever tiles are streaming in, long after "load" has fired.
+    if (mapLoaded.current) add();
     else map.once("load", add);
     return () => {
       placeMarkers.current.forEach((m) => m.remove());
