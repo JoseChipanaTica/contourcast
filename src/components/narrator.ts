@@ -1,3 +1,4 @@
+import { language, type LanguageCode } from "@/lib/languages";
 import { speakable } from "@/lib/narration";
 import type { AudioBus } from "./audio";
 
@@ -27,28 +28,29 @@ export class Narrator {
   }
 
   /** Start fetching a line's audio so it's ready when the camera gets there. */
-  prefetch(text: string): Promise<AudioBuffer | null> {
-    let hit = this.cache.get(text);
+  prefetch(text: string, lang: LanguageCode): Promise<AudioBuffer | null> {
+    const key = `${lang}:${text}`;
+    let hit = this.cache.get(key);
     if (!hit) {
       hit = this.unavailable
         ? Promise.resolve(null)
-        : fetch(`/api/narration?text=${encodeURIComponent(text)}`)
+        : fetch(`/api/narration?text=${encodeURIComponent(text)}&lang=${lang}`)
             .then((res) => {
               if (res.status === 503) this.unavailable = true;
               return res.ok ? res.arrayBuffer() : null;
             })
             .then((buf) => (buf ? this.bus.ctx.decodeAudioData(buf) : null))
             .catch(() => null);
-      this.cache.set(text, hit);
+      this.cache.set(key, hit);
     }
     return hit;
   }
 
   /** Speak a line; `onEnd` fires when it's done (or fails). Resolves to which voice was used. */
-  async speak(text: string, onEnd: () => void): Promise<Voice> {
+  async speak(text: string, lang: LanguageCode, onEnd: () => void): Promise<Voice> {
     this.stop();
     const buffer = await Promise.race([
-      this.prefetch(text),
+      this.prefetch(text, lang),
       new Promise<null>((r) => setTimeout(() => r(null), WAIT_FOR_AUDIO_MS)),
     ]);
     if (buffer) {
@@ -63,14 +65,15 @@ export class Narrator {
       src.start();
       return "gateway";
     }
-    this.browserSpeak(text, onEnd);
+    this.browserSpeak(text, lang, onEnd);
     return "browser";
   }
 
-  private browserSpeak(text: string, onEnd: () => void) {
+  private browserSpeak(text: string, lang: LanguageCode, onEnd: () => void) {
     if (typeof speechSynthesis === "undefined") return onEnd();
-    const u = new SpeechSynthesisUtterance(speakable(text));
-    u.lang = "en-US";
+    // The unit spelling-out rules are English; other languages arrive already written to be spoken.
+    const u = new SpeechSynthesisUtterance(lang === "en" ? speakable(text) : text);
+    u.lang = language(lang).speech;
     u.rate = 1.03;
     u.onend = onEnd;
     u.onerror = onEnd;

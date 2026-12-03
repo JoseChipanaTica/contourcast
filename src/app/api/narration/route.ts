@@ -1,4 +1,5 @@
 import { generateSpeech } from "ai";
+import { isLanguage } from "@/lib/languages";
 import { clientIp, createRateLimiter, isSameOrigin } from "../guard";
 
 // Narration audio through Vercel AI Gateway. Authenticates with AI_GATEWAY_API_KEY, or with the
@@ -13,13 +14,24 @@ const MAX_CHARS = 320;
 const allow = createRateLimiter({ limit: 60, windowMs: 10 * 60_000 });
 
 export async function GET(request: Request) {
-  const text = new URL(request.url).searchParams.get("text")?.trim() ?? "";
+  const params = new URL(request.url).searchParams;
+  const text = params.get("text")?.trim() ?? "";
+  const lang = params.get("lang");
+  if (lang !== null && !isLanguage(lang)) return Response.json({ error: "Invalid language" }, { status: 400 });
   if (!text || text.length > MAX_CHARS) return Response.json({ error: "Invalid text" }, { status: 400 });
   if (!isSameOrigin(request)) return Response.json({ error: "Forbidden" }, { status: 403 });
   if (!allow(clientIp(request))) return Response.json({ error: "Too many requests" }, { status: 429 });
 
   try {
-    const { audio } = await generateSpeech({ model: MODEL, text, voice: VOICE, outputFormat: "mp3", abortSignal: request.signal });
+    const { audio } = await generateSpeech({
+      model: MODEL,
+      text,
+      voice: VOICE,
+      // The same voice speaks every language; telling it which one avoids misreading short lines.
+      language: lang ?? "en",
+      outputFormat: "mp3",
+      abortSignal: request.signal,
+    });
     return new Response(audio.uint8Array as BodyInit, {
       headers: {
         "content-type": audio.mediaType || "audio/mpeg",

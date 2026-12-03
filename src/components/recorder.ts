@@ -3,6 +3,7 @@ import { formatDistance } from "@/lib/captions";
 import { eleAt } from "@/lib/profile";
 import type { Cue, Profile } from "@/lib/types";
 import type { Look } from "./looks";
+import { cueLabel, type LanguageCode } from "@/lib/languages";
 import { CUE_STYLE, INK, LIME } from "./theme";
 import { RATING_COLOR, titleCardFacts } from "./TitleCard";
 
@@ -48,6 +49,8 @@ export function createRecorder(opts: {
     tint: { color: string; opacity: number } | null;
     /** The route look: marker, stats block and accent colour follow it. */
     look: Look;
+    /** The captions' language, for the label over each one. */
+    language: LanguageCode;
     /** The stats block's values, worded as on screen. */
     stats: { dist: string; time: string; ele: string };
     /** Start of the route in map-container CSS pixels, when the look marks it. */
@@ -131,8 +134,9 @@ export function createRecorder(opts: {
   };
 
   /** Glass caption card in the bottom-left; returns its top-right corner for the leader line. */
-  function drawCaption(cue: Cue, alpha: number): { x: number; y: number } {
-    const { color, label } = CUE_STYLE[cue.kind];
+  function drawCaption(cue: Cue, alpha: number, lang: LanguageCode): { x: number; y: number } {
+    const { color } = CUE_STYLE[cue.kind];
+    const label = cueLabel(cue.kind, lang) ?? CUE_STYLE[cue.kind].label;
     const x = 64 * u;
     const padX = 30 * u;
     ctx.save();
@@ -370,7 +374,7 @@ export function createRecorder(opts: {
     },
     drawFrame() {
       if (rec.state !== "recording") return;
-      const { d, caption, head, leaderTo, titleCard, tint, look, stats, start } = getState();
+      const { d, caption, head, leaderTo, titleCard, tint, look, stats, start, language } = getState();
       const accent = look.accent;
       // Cover-crop the map canvas into the 16:9 frame.
       const srcAspect = src.width / src.height;
@@ -449,7 +453,7 @@ export function createRecorder(opts: {
       }
       if (caption) {
         const alpha = Math.min(1, (performance.now() - captionSince) / 260);
-        const corner = drawCaption(caption, alpha);
+        const corner = drawCaption(caption, alpha, language);
         if (leaderTo) {
           const p = toOut(leaderTo);
           if (p.y < corner.y - 24 * u) {

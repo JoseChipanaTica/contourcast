@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { language, LANGUAGE_CODES } from "@/lib/languages";
 import { clientIp, createRateLimiter, isSameOrigin } from "../guard";
 
 const MODEL = "claude-opus-5-5";
@@ -10,6 +11,7 @@ const allow = createRateLimiter({ limit: 12, windowMs: 10 * 60_000 });
 
 const RequestSchema = z.object({
   routeName: z.string().max(120).optional(),
+  language: z.enum(LANGUAGE_CODES).optional(),
   cues: z
     .array(
       z.object({
@@ -65,6 +67,12 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid request" }, { status: 400 });
   }
   const { routeName, cues } = parsed.data;
+  const lang = language(parsed.data.language ?? "en");
+  // The system prompt stays the same for every request (and cacheable); the language goes with the cues.
+  const languageNote =
+    lang.code === "en"
+      ? ""
+      : `\n\nWrite every "text", "detail" and "narration" in ${lang.name}. Keep place names as they are given, unless the place has a well-known ${lang.name} name. The narration rules still apply in ${lang.name}: units and numbers written the way a native speaker says them aloud.`;
 
   try {
     const client = new Anthropic();
@@ -79,7 +87,7 @@ export async function POST(request: Request) {
       messages: [
         {
           role: "user",
-          content: `Route: ${routeName ?? "unnamed route"}\n\nCues, in order along the route:\n${JSON.stringify(cues, null, 1)}`,
+          content: `Route: ${routeName ?? "unnamed route"}${languageNote}\n\nCues, in order along the route:\n${JSON.stringify(cues, null, 1)}`,
         },
       ],
     });

@@ -11,6 +11,7 @@ import { lightName, lookFor, PRESET_SUN, type LightMode, type Look } from "@/lib
 import { sunPosition } from "@/lib/sun";
 import { formatDistance } from "@/lib/captions";
 import { TERRARIUM_URL } from "@/lib/dem";
+import type { LanguageCode } from "@/lib/languages";
 import { narrationFor } from "@/lib/narration";
 import { cumulativeGain, eleAt, pointAt } from "@/lib/profile";
 import type { Cue } from "@/lib/types";
@@ -157,6 +158,8 @@ export default function Stage({
   onNewTrack,
   edits,
   onShare,
+  language,
+  onLanguage,
 }: {
   track: AnalyzedTrack;
   cues: Cue[];
@@ -166,6 +169,9 @@ export default function Stage({
   edits?: CaptionEdits;
   /** Builds a share link for this flyover. */
   onShare?: () => Promise<string>;
+  /** What the captions and narration are written in. */
+  language: LanguageCode;
+  onLanguage: (code: LanguageCode) => void;
 }) {
   const { profile } = track;
   const mapEl = useRef<HTMLDivElement>(null);
@@ -292,6 +298,21 @@ export default function Stage({
     narrator.current?.stop();
   }, []);
 
+  /**
+   * The words to say for a caption, and in which language. Claude's narration is in the chosen
+   * language; a caption without one is read as shown, which is still the English template while
+   * Claude hasn't answered.
+   */
+  const langRef = useRef({ language, aiStatus });
+  useEffect(() => {
+    langRef.current = { language, aiStatus };
+  }, [language, aiStatus]);
+  const lineFor = useCallback((cue: Cue): [string, LanguageCode] => {
+    const { language: lang, aiStatus: ai } = langRef.current;
+    if (cue.narration) return [cue.narration, lang];
+    return [narrationFor(cue), ai === "claude" || cue.kind === "note" ? lang : "en"];
+  }, []);
+
   /** Reads a caption's narration; the caption stays up and the next waits until it's done. */
   const speak = useCallback((cue: Cue) => {
     const n = narrator.current;
@@ -303,13 +324,14 @@ export default function Stage({
     };
     s.speaking = true;
     setSpeaking(cue.id);
-    n.speak(cue.narration ?? narrationFor(cue), () => {
+    const [text, lang] = lineFor(cue);
+    n.speak(text, lang, () => {
       done();
       setSpeaking((cur) => (cur === cue.id ? null : cur));
     }).then((voice) => setVoice(voice));
     // Never let a caption hang on screen if an engine forgets to say it's finished.
     setTimeout(done, 20_000);
-  }, []);
+  }, [lineFor]);
 
   const toggleMusic = useCallback(async () => {
     if (music.current) {
@@ -716,7 +738,7 @@ export default function Stage({
       if (s.narrate && narrator.current && now - s.prefetchAt > 1000) {
         s.prefetchAt = now;
         const horizon = s.d + cruise * 25;
-        for (const c of cuesRef.current) if (c.at >= s.d - 200 && c.at <= horizon) void narrator.current.prefetch(c.narration ?? narrationFor(c));
+        for (const c of cuesRef.current) if (c.at >= s.d - 200 && c.at <= horizon) void narrator.current.prefetch(...lineFor(c));
       }
       if (s.light === "auto" && profile.time && now - s.lightAt > LIGHT_UPDATE_MS) {
         s.lightAt = now;
@@ -818,6 +840,7 @@ export default function Stage({
           leaderTo: s.leaderAt,
           titleCard: s.phase === "overview" || s.phase === "dive",
           look: LOOKS[s.routeLook],
+          language: langRef.current.language,
           stats: hudText(s.d),
           start: LOOKS[s.routeLook].startDot ? map.project(profile.coords[0]) : null,
           tint: s.look && s.look.tintOpacity > 0 ? { color: s.look.tint, opacity: s.look.tintOpacity } : null,
@@ -951,6 +974,8 @@ export default function Stage({
             onMusic={toggleMusic}
             narrate={narrate}
             onNarrate={toggleNarration}
+            language={language}
+            onLanguage={onLanguage}
             voice={voice}
             view={{
               look: lookId,
@@ -980,7 +1005,7 @@ export default function Stage({
         )}
 
         <div className={`pointer-events-none absolute bottom-6 left-4 sm:bottom-8 sm:left-8 right-[68px] sm:right-24`}>
-          {caption && <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} speaking={speaking === caption.id} />}
+          {caption && <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} speaking={speaking === caption.id} language={language} />}
         </div>
 
         {shared && (

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyzeGpx, analyzeProfile, analyzeTrack, cueKey, fetchAiCaptions, withOsm, type AnalyzedTrack } from "@/lib/analyze";
 import { decodeShare, encodeShare, shareFragment } from "@/lib/share";
 import { ACCEPTED_EXTENSIONS, parseTrackFile } from "@/lib/formats";
+import { DEFAULT_LANGUAGE, isLanguage, preferredLanguage, type LanguageCode } from "@/lib/languages";
 import type { Cue } from "@/lib/types";
 
 const Stage = dynamic(() => import("./Stage"), {
@@ -27,6 +28,17 @@ const SAMPLE = {
 };
 
 type Written = Record<string, { text: string; detail?: string; narration?: string }>;
+
+const LANGUAGE_KEY = "cc-lang";
+
+/** The language picked on this browser before, else the browser's own if we support it. */
+function savedLanguage(): LanguageCode {
+  try {
+    const saved = localStorage.getItem(LANGUAGE_KEY);
+    if (isLanguage(saved)) return saved;
+  } catch {}
+  return preferredLanguage(navigator.languages ?? [navigator.language]);
+}
 
 type State =
   | { status: "idle"; error?: string }
@@ -83,71 +95,114 @@ export default function App() {
   );
   const aiAbort = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // Only the flyover shows the language, and it never renders on the server, so reading it here is safe.
+  const [language, setLanguage] = useState<LanguageCode>(() => (typeof window === "undefined" ? DEFAULT_LANGUAGE : savedLanguage()));
+  const languageRef = useRef(language);
+  /** Rewrites the current track's captions in the new language; null when they're fixed (a shared link). */
+  const relanguage = useRef<(() => void) | null>(null);
 
   /**
-   * `read` turns the input into an analysed track (plus, for a shared link, the captions as shared);
-   * errors become a message on the upload screen.
+   * `read` turns the input into an analysed track (plus, for a shared link or the sample, captions that
+   * are already written); errors become a message on the upload screen.
    */
-  const load = useCallback(async (read: () => Promise<{ track: AnalyzedTrack; sharedCues?: Cue[] }>, filename: string) => {
-    aiAbort.current?.abort();
-    setState({ status: "analyzing", name: filename });
-    let track: AnalyzedTrack;
-    let sharedCues: Cue[] | undefined;
-    try {
-      ({ track, sharedCues } = await read());
-    } catch (e) {
-      setState({ status: "idle", error: (e as Error).message });
-      return;
-    }
-    const key = Date.now();
-    // A shared link brings its captions exactly as the sharer saw them: no Claude call.
-    setState({ status: "ready", track, cues: sharedCues ?? track.cues, ai: sharedCues ? "template" : "pending", key, overrides: {}, notes: [] });
-
-    const abort = new AbortController();
-    aiAbort.current = abort;
-    const update = (fn: (s: Ready) => State) =>
-      setState((s) => (s.status === "ready" && s.key === key ? fn(s) : s));
-
-    // What Claude wrote, keyed by cue id + facts so it survives the cue list being rebuilt below.
-    const written = new Map<string, { text: string; detail: string; narration?: string }>();
-    const applyWritten = (cues: Cue[]) =>
-      cues.map((c) => {
-        const u = written.get(cueKey(c));
-        return u ? { ...c, text: u.text, detail: u.detail || c.detail, narration: u.narration } : c;
-      });
-    const ask = async (t: AnalyzedTrack, cues: Cue[]) => {
-      const upgrades = await fetchAiCaptions(t, abort.signal, cues);
-      for (const c of cues) {
-        const u = upgrades.get(c.id);
-        if (u) written.set(cueKey(c), u);
+  const load = useCallback(
+    async (read: () => Promise<{ track: AnalyzedTrack; sharedCues?: Cue[]; fixed?: boolean }>, filename: string) => {
+      aiAbort.current?.abort();
+      relanguage.current = null;
+      setState({ status: "analyzing", name: filename });
+      let track: AnalyzedTrack;
+      let sharedCues: Cue[] | undefined;
+      let fixed = false;
+      try {
+        ({ track, sharedCues, fixed = false } = await read());
+      } catch (e) {
+        setState({ status: "idle", error: (e as Error).message });
+        return;
       }
-      return upgrades.size > 0;
-    };
+      const key = Date.now();
+      // Captions that come with the track are shown as they are: no Claude call.
+      setState({ status: "ready", track, cues: sharedCues ?? track.cues, ai: sharedCues ? "template" : "pending", key, overrides: {}, notes: [] });
 
-    if (sharedCues) {
-      // Landmarks still come from OpenStreetMap; the captions stay as shared.
-      withOsm(track, abort.signal)
-        .then((upgraded) => upgraded && update((s) => ({ ...s, track: upgraded })))
-        .catch(() => {});
-      return;
-    }
+      const abort = new AbortController();
+      aiAbort.current = abort;
+      const update = (fn: (s: Ready) => State) =>
+        setState((s) => (s.status === "ready" && s.key === key ? fn(s) : s));
+      /** The track as it is now: OpenStreetMap may upgrade it after the flyover starts. */
+      let current = track;
 
-    const claude = ask(track, track.cues).catch(() => false);
-    claude.then((ok) => update((s) => ({ ...s, ai: ok ? "claude" : "template", cues: applyWritten(s.cues) })));
-
-    // No water in the GPX: look it up on OpenStreetMap, rebuild the cues, keep what Claude already
-    // wrote and ask it only about the new ones.
-    withOsm(track, abort.signal)
-      .then(async (upgraded) => {
-        if (!upgraded) return;
-        update((s) => ({ ...s, track: upgraded, cues: applyWritten(upgraded.cues) }));
-        if (!(await claude)) return;
-        const fresh = upgraded.cues.filter((c) => !written.has(cueKey(c)));
-        if (fresh.length && (await ask(upgraded, fresh).catch(() => false))) {
-          update((s) => ({ ...s, cues: applyWritten(s.cues) }));
+      // What Claude wrote, keyed by cue id + facts so it survives the cue list being rebuilt below.
+      const written = new Map<string, { text: string; detail: string; narration?: string }>();
+      const applyWritten = (cues: Cue[]) =>
+        cues.map((c) => {
+          const u = written.get(cueKey(c));
+          return u ? { ...c, text: u.text, detail: u.detail || c.detail, narration: u.narration } : c;
+        });
+      const remember = (cues: Cue[], upgrades: Awaited<ReturnType<typeof fetchAiCaptions>>) => {
+        for (const c of cues) {
+          const u = upgrades.get(c.id);
+          if (u) written.set(cueKey(c), u);
         }
-      })
-      .catch(() => {});
+        return upgrades.size > 0;
+      };
+      const ask = (t: AnalyzedTrack, cues: Cue[]) => fetchAiCaptions(t, abort.signal, cues, languageRef.current);
+
+      // A new language: ask again for every cue, keeping the old captions up until the new ones arrive.
+      let asked = 0;
+      const rewrite = async () => {
+        const n = ++asked;
+        const t = current;
+        update((s) => ({ ...s, ai: "pending" }));
+        const upgrades = await ask(t, t.cues).catch(() => new Map() as Awaited<ReturnType<typeof fetchAiCaptions>>);
+        if (n !== asked) return;
+        written.clear();
+        const ok = remember(t.cues, upgrades);
+        update((s) => ({ ...s, ai: ok ? "claude" : "template", cues: applyWritten(s.track.cues) }));
+      };
+      if (!fixed) relanguage.current = rewrite;
+
+      if (sharedCues) {
+        // Landmarks still come from OpenStreetMap; the captions stay as they came.
+        withOsm(track, abort.signal)
+          .then((upgraded) => {
+            if (!upgraded) return;
+            current = upgraded;
+            update((s) => ({ ...s, track: upgraded }));
+          })
+          .catch(() => {});
+        return;
+      }
+
+      const claude = ask(track, track.cues)
+        .then((u) => remember(track.cues, u))
+        .catch(() => false);
+      claude.then((ok) => update((s) => ({ ...s, ai: ok ? "claude" : "template", cues: applyWritten(s.cues) })));
+
+      // No water in the GPX: look it up on OpenStreetMap, rebuild the cues, keep what Claude already
+      // wrote and ask it only about the new ones.
+      withOsm(track, abort.signal)
+        .then(async (upgraded) => {
+          if (!upgraded) return;
+          current = upgraded;
+          update((s) => ({ ...s, track: upgraded, cues: applyWritten(upgraded.cues) }));
+          if (!(await claude)) return;
+          const fresh = upgraded.cues.filter((c) => !written.has(cueKey(c)));
+          if (fresh.length && remember(fresh, await ask(upgraded, fresh).catch(() => new Map()))) {
+            update((s) => ({ ...s, cues: applyWritten(s.cues) }));
+          }
+        })
+        .catch(() => {});
+    },
+    [],
+  );
+
+  const chooseLanguage = useCallback((code: LanguageCode) => {
+    if (code === languageRef.current) return;
+    languageRef.current = code;
+    setLanguage(code);
+    try {
+      localStorage.setItem(LANGUAGE_KEY, code);
+    } catch {}
+    relanguage.current?.();
   }, []);
 
   const loadFile = useCallback(
@@ -159,6 +214,7 @@ export default function App() {
   );
 
   // The sample flies with the captions shipped for it, so the demo never waits on (or pays for) Claude.
+  // They're in English; in any other language Claude writes them like for any other track.
   const loadSample = useCallback(async () => {
     const [xml, written] = await Promise.all([
       fetch(SAMPLE.url).then((r) => r.text()),
@@ -169,6 +225,7 @@ export default function App() {
     ]);
     load(async () => {
       const track = await analyzeGpx(xml, SAMPLE.name);
+      if (languageRef.current !== "en") return { track };
       // Same cue ids as the analysis produces; anything it no longer emits keeps its template text.
       return { track, sharedCues: track.cues.map((c) => (written[c.id] ? { ...c, ...written[c.id] } : c)) };
     }, SAMPLE.name);
@@ -213,7 +270,7 @@ export default function App() {
       const t = setTimeout(() => {
         load(async () => {
           const shared = await decodeShare(fragment);
-          return { track: await analyzeProfile(shared.profile, shared.water, shared.name), sharedCues: shared.cues };
+          return { track: await analyzeProfile(shared.profile, shared.water, shared.name), sharedCues: shared.cues, fixed: true };
         }, "Shared flyover");
       }, 0);
       return () => clearTimeout(t);
@@ -247,6 +304,8 @@ export default function App() {
           }}
           edits={edits}
           onShare={share}
+          language={language}
+          onLanguage={chooseLanguage}
         />
       ) : (
         <Landing

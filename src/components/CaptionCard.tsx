@@ -1,9 +1,11 @@
 import type { Ref } from "react";
 import type { Cue } from "@/lib/types";
+import { cueLabel, type LanguageCode } from "@/lib/languages";
 import { CUE_STYLE } from "./theme";
 
-export function CaptionCard({ cue, speaking = false, ref }: { cue: Cue; speaking?: boolean; ref?: Ref<HTMLDivElement> }) {
-  const { color, label } = CUE_STYLE[cue.kind];
+export function CaptionCard({ cue, speaking = false, language = "en", ref }: { cue: Cue; speaking?: boolean; language?: LanguageCode; ref?: Ref<HTMLDivElement> }) {
+  const { color } = CUE_STYLE[cue.kind];
+  const label = cueLabel(cue.kind, language) ?? CUE_STYLE[cue.kind].label;
   return (
     <div
       ref={ref}

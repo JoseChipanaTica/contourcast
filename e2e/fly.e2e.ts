@@ -42,6 +42,19 @@ test("flies the sample; the rail's panels and format picker work", async ({ page
   await expect(page.getByRole("button", { name: "Music" })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("narration panel turns the voice on and picks the captions' language", async ({ page }) => {
+  await flySample(page);
+  await page.getByRole("button", { name: "Narration and language" }).click();
+  const languages = page.getByRole("group", { name: "Language of captions and narration" });
+  // The test browser is English, so that's where it starts.
+  await expect(languages.getByRole("button", { name: /English/ })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("switch", { name: "Narration" }).click();
+  await expect(page.getByRole("switch", { name: "Narration" })).toHaveAttribute("aria-checked", "true");
+  await languages.getByRole("button", { name: /Español/ }).click();
+  await expect(languages.getByRole("button", { name: /Español/ })).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => localStorage.getItem("cc-lang"))).toBe("es");
+});
+
 test("captions can be edited, and a share link replays them", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await flySample(page);

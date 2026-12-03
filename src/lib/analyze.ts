@@ -2,6 +2,7 @@ import { CAMERA_STYLES, cameraProbePoints, cameraRig, planCameraAltitudes, type 
 import { buildCues } from "./captions";
 import { lateralSlopes, sampleElevations } from "./dem";
 import { parseGpx } from "./gpx";
+import type { LanguageCode } from "./languages";
 import { fetchOsm, osmPlaces, osmWaterWaypoints } from "./osm";
 import { buildProfile, withElevation } from "./profile";
 import { detectSegments } from "./segments";
@@ -119,6 +120,7 @@ export async function fetchAiCaptions(
   track: AnalyzedTrack,
   signal?: AbortSignal,
   cues: Cue[] = track.cues,
+  language: LanguageCode = "en",
 ): Promise<Map<string, { text: string; detail: string; narration?: string }>> {
   const res = await fetch("/api/captions", {
     method: "POST",
@@ -126,6 +128,7 @@ export async function fetchAiCaptions(
     signal,
     body: JSON.stringify({
       routeName: track.name,
+      language,
       cues: cues.map((c) => ({
         id: c.id,
         kind: c.kind,

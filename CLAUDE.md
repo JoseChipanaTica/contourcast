@@ -57,6 +57,10 @@ that makes that moment better.
   line by URL. Auth: `AI_GATEWAY_API_KEY`, else the Vercel OIDC token. Music and narration share one
   `AudioBus` (Web Audio) that also feeds the recorder. If the route fails, `Narrator` falls back to the
   Web Speech API, which recordings can't capture. Edited captions drop Claude's narration.
+- Languages (`lib/languages.ts`): captions and narration in 8 languages, picked in the rail's narration panel
+  (default: the browser's language, saved as `cc-lang`). `/api/captions` gets `language` and Claude writes all
+  three lines in it; `/api/narration?lang=` tells the voice. Changing it re-asks Claude for the whole track;
+  shared links keep their captions. Template captions and the UI stay English; the caption kind label follows.
 - The /fly controls live in `Rail.tsx`: a vertical icon rail on the map's right edge (playback | music,
   narration | view, captions | format, record), tooltips to the left, panels open to its left. Share and
   New track sit top-right; the caption and the caption editor leave room for the rail.

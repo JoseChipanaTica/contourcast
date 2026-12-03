@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CaptionsIcon, FilmIcon, MusicIcon, PauseIcon, PlayIcon, ReplayIcon, ViewIcon, VoiceIcon } from "./icons";
+import { LANGUAGES, type LanguageCode } from "@/lib/languages";
 import type { Voice } from "./narrator";
 import { VIDEO_FORMATS, type VideoFormat } from "./recorder";
 import { ViewPanel, type ViewSettings } from "./ViewControls";
@@ -72,6 +73,8 @@ export function Rail({
   narrate,
   onNarrate,
   voice,
+  language,
+  onLanguage,
   view,
   editing,
   onEdit,
@@ -89,6 +92,9 @@ export function Rail({
   onNarrate: () => void;
   /** The voice narration is actually using, once a line has played. */
   voice: Voice | null;
+  /** What the captions and narration are written in. */
+  language: LanguageCode;
+  onLanguage: (code: LanguageCode) => void;
   view: ViewSettings;
   editing: boolean;
   onEdit?: () => void;
@@ -97,7 +103,7 @@ export function Rail({
   recording: "idle" | "recording" | "saving";
   onRecord: () => void;
 }) {
-  const [open, setOpen] = useState<"view" | "format" | null>(null);
+  const [open, setOpen] = useState<"voice" | "view" | "format" | null>(null);
   const [recordedMs, setRecordedMs] = useState(0);
   const root = useRef<HTMLDivElement>(null);
 
@@ -121,7 +127,7 @@ export function Rail({
     return () => clearInterval(t);
   }, [recording]);
 
-  const toggle = (panel: "view" | "format") => setOpen((o) => (o === panel ? null : panel));
+  const toggle = (panel: "voice" | "view" | "format") => setOpen((o) => (o === panel ? null : panel));
   const playLabel = done ? "Replay" : playing ? "Pause" : "Play";
 
   return (
@@ -131,11 +137,13 @@ export function Rail({
         <Rule />
         <RailButton label="Music" hint="Music: builds on climbs, ducks under captions" icon={<MusicIcon />} active={musicOn} onClick={onMusic} />
         <RailButton
-          label="Narration"
-          hint={voice === "browser" ? "Narration (browser voice: not in recordings)" : "Narration: a voice reads each moment"}
+          label="Narration and language"
+          hint={voice === "browser" ? "Narration (browser voice: not in recordings)" : "Narration and language"}
           icon={<VoiceIcon />}
-          active={narrate}
-          onClick={onNarrate}
+          active={narrate || open === "voice"}
+          expanded={open === "voice"}
+          onClick={() => toggle("voice")}
+          opensPanel
         />
         <Rule />
         <RailButton label="View" hint="View: camera, light, pace" icon={<ViewIcon />} active={open === "view"} expanded={open === "view"} onClick={() => toggle("view")} opensPanel />
@@ -164,6 +172,37 @@ export function Rail({
         </button>
       </div>
 
+      {open === "voice" && (
+        <div className="glass absolute right-full top-1/2 z-30 mr-3 grid w-[300px] -translate-y-1/2 gap-3 rounded-2xl p-4 shadow-[0_20px_50px_rgb(0_0_0/0.45)]">
+          <button type="button" role="switch" aria-checked={narrate} onClick={onNarrate} className="flex items-center justify-between text-sm font-semibold">
+            Narration
+            <span className={`relative h-6 w-10 rounded-full transition-colors ${narrate ? "bg-lime" : "bg-fg/20"}`} aria-hidden>
+              <span className={`absolute top-1 h-4 w-4 rounded-full transition-all ${narrate ? "right-1 bg-lime-ink" : "left-1 bg-fg/70"}`} />
+            </span>
+          </button>
+          <div role="group" aria-label="Language of captions and narration">
+            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">Language · captions and voice</div>
+            <div className="grid grid-cols-2 gap-1">
+              {LANGUAGES.map((l) => (
+                <button
+                  key={l.code}
+                  type="button"
+                  lang={l.code}
+                  aria-pressed={language === l.code}
+                  onClick={() => onLanguage(l.code)}
+                  className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm ${language === l.code ? "bg-lime font-semibold text-lime-ink" : "hover:bg-fg/10"}`}
+                >
+                  {l.label}
+                  <span className={`font-mono text-[10px] uppercase ${language === l.code ? "text-lime-ink/70" : "text-muted"}`}>{l.code}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="text-[11px] text-muted">
+            {voice === "browser" ? "Using the browser's voice, which recordings can't capture. " : ""}Units stay metric. Without Claude, captions use the built-in English ones.
+          </p>
+        </div>
+      )}
       {open === "view" && (
         <div className="absolute right-full top-1/2 z-30 mr-3 -translate-y-1/2">
           <ViewPanel {...view} />
