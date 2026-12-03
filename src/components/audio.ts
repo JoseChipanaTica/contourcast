@@ -12,6 +12,13 @@ export class AudioBus {
   constructor() {
     this.input.connect(this.ctx.destination);
     this.input.connect(this.tap);
+    // Chrome stops sending audio frames to the recorder while nothing plays, and MediaRecorder then
+    // writes the sounds back to back: the narration ran ahead of the picture and the audio ended early.
+    // A source that plays silence keeps the track running in real time.
+    const silence = this.ctx.createConstantSource();
+    silence.offset.value = 0;
+    silence.connect(this.tap);
+    silence.start();
   }
 
   /** Everything audible, as a track for MediaRecorder. */

@@ -99,7 +99,10 @@ export function createRecorder(opts: {
   const withAudio = Boolean(audio?.getAudioTracks().length);
   const types = withAudio ? ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/webm;codecs=vp9,opus", ...MIME_TYPES] : MIME_TYPES;
   const mimeType = types.find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
-  const stream = out.captureStream(FPS);
+  // Frames are pushed by hand after each one is drawn (requestFrame), not sampled by the browser: in a
+  // background tab Chrome rarely paints, so a sampled stream would hold old frames while the audio runs on.
+  const stream = out.captureStream(0);
+  const videoTrack = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack | undefined;
   if (withAudio) audio!.getAudioTracks().forEach((t) => stream.addTrack(t));
   const rec = new MediaRecorder(stream, {
     mimeType,
@@ -109,6 +112,7 @@ export function createRecorder(opts: {
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
 
+  let lastPush = 0;
   let lastCaption: string | null = null;
   let captionSince = 0;
   let lastPhoto: string | null = null;
@@ -462,6 +466,10 @@ export function createRecorder(opts: {
     },
     drawFrame() {
       if (rec.state !== "recording") return;
+      // The flyover may run at 60 fps; the video is 30.
+      const now = performance.now();
+      if (now - lastPush < 1000 / FPS - 4) return;
+      lastPush = now;
       const { d, caption, photo, head, leaderTo, titleCard, tint, look, stats, start, language, photos } = getState();
       const accent = look.accent;
       // Cover-crop the map canvas into the 16:9 frame.
@@ -598,6 +606,7 @@ export function createRecorder(opts: {
       ctx.stroke();
       ctx.fill();
       ctx.restore();
+      videoTrack?.requestFrame();
     },
     stopAndDownload(basename) {
       return new Promise((resolve) => {

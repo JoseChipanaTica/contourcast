@@ -20,6 +20,8 @@ export class Narrator {
   private current: AudioBufferSourceNode | null = null;
   /** Once the server says no, stop asking for the rest of the flyover. */
   private unavailable = false;
+  /** Bumped by stop(): a line still loading when it was cancelled must not start playing later. */
+  private generation = 0;
 
   constructor(private bus: AudioBus) {
     this.gain = bus.ctx.createGain();
@@ -49,10 +51,16 @@ export class Narrator {
   /** Speak a line; `onEnd` fires when it's done (or fails). Resolves to which voice was used. */
   async speak(text: string, lang: LanguageCode, onEnd: () => void): Promise<Voice> {
     this.stop();
+    const gen = this.generation;
     const buffer = await Promise.race([
       this.prefetch(text, lang),
       new Promise<null>((r) => setTimeout(() => r(null), WAIT_FOR_AUDIO_MS)),
     ]);
+    // Stopped (or replaced by another line) while the audio was loading: say nothing.
+    if (gen !== this.generation) {
+      onEnd();
+      return "gateway";
+    }
     if (buffer) {
       const src = this.bus.ctx.createBufferSource();
       src.buffer = buffer;
@@ -81,6 +89,7 @@ export class Narrator {
   }
 
   stop() {
+    this.generation++;
     const src = this.current;
     this.current = null;
     if (src) {

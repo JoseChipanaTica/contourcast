@@ -421,6 +421,15 @@ export default function Stage({
     showPhoto(null);
   }, [cruise, showCaption, showPhoto, stopSpeech]);
 
+  /** The one pending "start the dive" timer: a replay (or a recording) started during the opening
+   *  overview must replace the first flyover's dive, not run a second one on top of it. */
+  const diveTimer = useRef(0);
+  const scheduleDive = useCallback((ms: number) => {
+    window.clearTimeout(diveTimer.current);
+    diveTimer.current = window.setTimeout(() => startDiveRef.current(), ms);
+  }, []);
+  const startDiveRef = useRef(() => {});
+
   const startDive = useCallback(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -442,6 +451,9 @@ export default function Stage({
       if (st.current.phase === "dive") setPhase("fly");
     });
   }, [profile, droneView, resetCaptions, setPhase]);
+  useEffect(() => {
+    startDiveRef.current = startDive;
+  }, [startDive]);
 
   /** The numbers in the stats block, worded for the active look. */
   const hudText = useCallback(
@@ -571,8 +583,9 @@ export default function Stage({
     setPlaying(true);
     setPhase("overview");
     map.fitBounds(track.bounds, { padding: 80, pitch: 20, bearing: 0, duration: 1500 });
-    map.once("moveend", () => setTimeout(startDive, OVERVIEW_HOLD_MS / 2));
-  }, [track.bounds, startDive, setPhase]);
+    window.clearTimeout(diveTimer.current);
+    map.once("moveend", () => scheduleDive(OVERVIEW_HOLD_MS / 2));
+  }, [track.bounds, scheduleDive, setPhase]);
 
   const seek = useCallback(
     (d: number) => {
@@ -667,7 +680,7 @@ export default function Stage({
       const go = () => {
         if (started) return;
         started = true;
-        setTimeout(startDive, OVERVIEW_HOLD_MS);
+        scheduleDive(OVERVIEW_HOLD_MS);
       };
       map.once("idle", go);
       setTimeout(go, 3000);
@@ -841,6 +854,7 @@ export default function Stage({
 
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
+      window.clearTimeout(diveTimer.current);
       stopTicker?.();
       cancelAnimationFrame(raf);
       narrator.current?.dispose();

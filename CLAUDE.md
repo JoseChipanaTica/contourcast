@@ -102,6 +102,10 @@ that makes that moment better.
 - Recordings keep going in a background tab: while recording and hidden, `Stage` drives frames from a worker
   timer (`components/ticker.ts`) and calls `map.redraw()`, since rAF stops there; music chords use the same ticker.
   Playwright can't hide a tab (it disables backgrounding), so test this by stubbing rAF and `document.hidden`.
+- Recording A/V sync: Chrome sends no audio frames from a MediaStreamDestination while nothing plays, and
+  MediaRecorder then joins the sounds back to back (the audio ends early). `AudioBus` keeps a silent
+  ConstantSource on the tap for that. Video frames are pushed with `requestFrame()` after each draw
+  (`captureStream(0)`). Check a recording with `ffprobe` stream durations, music off.
 - Recording needs `preserveDrawingBuffer: true` on the map canvas; Chrome only respects the bitrate with
   `videoBitrateMode: "variable"`.
 - Headless check: Playwright Chromium with `--use-angle=metal` renders the terrain fine on macOS.
