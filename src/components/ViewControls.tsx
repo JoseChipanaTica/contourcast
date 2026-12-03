@@ -19,14 +19,14 @@ function Segmented<T extends string>({
 }) {
   return (
     <div>
-      <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-white/50">{label}</div>
+      <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">{label}</div>
       <div className="flex flex-wrap gap-1" role="group" aria-label={label}>
         {options.map((o) => (
           <button
             key={o.id}
             onClick={() => onChange(o.id)}
             aria-pressed={value === o.id}
-            className={`rounded-full px-3 py-1 text-xs ${value === o.id ? "bg-lime font-semibold text-lime-ink" : "bg-white/[0.06] text-white/80 hover:bg-white/[0.12]"}`}
+            className={`rounded-full px-3 py-1 text-xs ${value === o.id ? "bg-lime font-semibold text-lime-ink" : "bg-fg/[0.06] text-fg/80 hover:bg-fg/[0.12]"}`}
           >
             {o.label}
           </button>
@@ -63,7 +63,7 @@ export function ViewPanel({ look, onLook, camera, onCamera, light, onLight, ligh
       />
       <div>
         <Segmented label="Light" value={light} onChange={onLight} options={LIGHT_MODES} />
-        <p className="mt-1.5 text-[11px] text-white/55">{lightNote}</p>
+        <p className="mt-1.5 text-[11px] text-muted">{lightNote}</p>
       </div>
       <div>
         <Segmented
@@ -72,7 +72,7 @@ export function ViewPanel({ look, onLook, camera, onCamera, light, onLight, ligh
           onChange={onPace}
           options={hasTimes ? [{ id: "steady", label: "Steady" }, { id: "real", label: "Real pace" }] : [{ id: "steady", label: "Steady" }]}
         />
-        <p className="mt-1.5 text-[11px] text-white/55">
+        <p className="mt-1.5 text-[11px] text-muted">
           {hasTimes
             ? "Real pace follows your GPX timestamps: the camera slows where you slowed."
             : "This GPX has no timestamps, so the camera flies at a steady pace."}

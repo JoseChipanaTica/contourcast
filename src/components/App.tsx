@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { ThemeToggle } from "./landing/ThemeToggle";
 import { Logo } from "./Logo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyzeGpx, analyzeProfile, analyzeTrack, cueKey, fetchAiCaptions, withOsm, type AnalyzedTrack } from "@/lib/analyze";
@@ -12,7 +13,7 @@ import type { Cue } from "@/lib/types";
 const Stage = dynamic(() => import("./Stage"), {
   ssr: false,
   loading: () => (
-    <div className="screen fixed inset-0 grid place-items-center bg-ink text-sm tracking-wide text-white/60">
+    <div className="fixed inset-0 grid place-items-center bg-ink text-sm tracking-wide text-muted">
       Loading terrain…
     </div>
   ),
@@ -269,10 +270,10 @@ export default function App() {
       />
 
       {dragging && (
-        <div className="screen pointer-events-none fixed inset-0 z-50 grid place-items-center bg-ink/80 backdrop-blur-sm">
+        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-ink/80 backdrop-blur-sm">
           <div className="rounded-3xl border-2 border-dashed border-lime/70 px-16 py-12 text-center">
-            <div className="text-3xl font-bold text-white">Drop it.</div>
-            <div className="mt-2 text-white/60">We&apos;ll fly it.</div>
+            <div className="text-3xl font-bold text-fg">Drop it.</div>
+            <div className="mt-2 text-muted">We&apos;ll fly it.</div>
           </div>
         </div>
       )}
@@ -292,20 +293,23 @@ function Landing({
   onSample: () => void;
 }) {
   return (
-    <main className="screen relative flex min-h-dvh flex-col bg-ink">
+    <main className="relative flex min-h-dvh flex-col bg-ink">
       <header className="flex items-center justify-between px-4 py-4 sm:px-8">
         <Link href="/" className="flex items-center gap-2.5 font-display text-[17px] font-extrabold tracking-tight [font-stretch:115%]">
           <Logo />
           Contourcast
         </Link>
-        <a href="https://github.com/JoseChipanaTica/contourcast" className="text-sm text-muted hover:text-fg">
-          GitHub
-        </a>
+        <div className="flex items-center gap-4">
+          <a href="https://github.com/JoseChipanaTica/contourcast" className="text-sm text-muted hover:text-fg">
+            GitHub
+          </a>
+          <ThemeToggle />
+        </div>
       </header>
       <div className="flex flex-1 items-center justify-center px-4 pb-16">
         <div className="flex w-full max-w-xl flex-col items-center text-center">
           <h1 className="text-balance font-display text-4xl font-black uppercase leading-[0.9] tracking-tight [font-stretch:122%] [word-spacing:0.14em] sm:text-6xl">
-            Fly your <span className="text-lime">GPX</span>
+            Fly your <span className="text-headline-accent">GPX</span>
           </h1>
           <p className="mt-4 max-w-md text-muted">
             Drop in a track. The camera dives into the terrain, flies your route and calls out the climbs, false
@@ -315,12 +319,12 @@ function Landing({
           <button
             onClick={onPick}
             disabled={analyzing}
-            className="mt-9 w-full rounded-3xl border-[1.5px] border-dashed border-lime/35 bg-white/[0.02] px-8 py-10 transition hover:border-lime/70 hover:bg-lime/[0.04] disabled:cursor-wait"
+            className="mt-9 w-full rounded-3xl border-[1.5px] border-dashed border-lime/35 bg-fg/[0.02] px-8 py-10 transition hover:border-lime/70 hover:bg-lime/[0.04] disabled:cursor-wait"
           >
             {analyzing ? (
               <div className="flex flex-col items-center gap-3">
                 <div className="h-6 w-6 animate-spin rounded-full border-2 border-lime border-t-transparent" />
-                <div className="text-white/80">Reading the terrain…</div>
+                <div className="text-fg/80">Reading the terrain…</div>
               </div>
             ) : (
               <>

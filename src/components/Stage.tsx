@@ -18,6 +18,7 @@ import { CaptionCard } from "./CaptionCard";
 import { CaptionEditor, type CaptionEdits } from "./CaptionEditor";
 import { TitleCard } from "./TitleCard";
 import { Rail } from "./Rail";
+import { ThemeToggle } from "./landing/ThemeToggle";
 import { LOOKS, savedLook, saveLook, type Look as RouteLook, type LookId } from "./looks";
 import { BootIcon, ClockIcon, PeakIcon, PinIcon, ShareIcon, UploadIcon } from "./icons";
 import { Sparkline } from "./Sparkline";
@@ -848,7 +849,7 @@ export default function Stage({
   }, [framing]);
 
   return (
-    <div className="screen fixed inset-0 flex flex-col bg-ink">
+    <div className="fixed inset-0 flex flex-col bg-ink">
       <div ref={stageEl} className="relative min-h-0 flex-1 overflow-hidden">
         {/* Inline style: maplibre-gl.css sets `.maplibregl-map { position: relative }`, which beats a class. */}
         <div
@@ -880,7 +881,8 @@ export default function Stage({
         {/* Top bar: what you're watching (left), the track itself (right). The flyover controls live
             in the rail on the right edge. */}
         <div className="absolute inset-x-0 top-0 z-20 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 px-4 pt-4 sm:px-6 sm:pt-5">
-          <div className="pointer-events-none min-w-0 [text-shadow:0_2px_14px_rgb(0_0_0/0.75)]">
+          {/* On the map imagery: white in both themes. */}
+          <div className="pointer-events-none min-w-0 text-white [text-shadow:0_2px_14px_rgb(0_0_0/0.75)]">
             {routeLook.hud === "classic" && (
               <>
                 <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-lime">Contourcast</div>
@@ -924,14 +926,15 @@ export default function Stage({
           </div>
 
           <div className="flex items-center gap-2 justify-self-end">
+            <ThemeToggle />
             {onShare && (
-              <button onClick={share} className="glass inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm hover:bg-black/70" title="Copy a link that replays this flyover">
+              <button onClick={share} className="glass inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm hover:bg-panel" title="Copy a link that replays this flyover">
                 <ShareIcon />
                 <span className="hidden sm:inline">Share</span>
               </button>
             )}
             {onNewTrack && (
-              <button onClick={onNewTrack} className="glass inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm hover:bg-black/70" title="Fly a different track">
+              <button onClick={onNewTrack} className="glass inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm hover:bg-panel" title="Fly a different track">
                 <UploadIcon />
                 <span className="hidden sm:inline">New track</span>
               </button>
@@ -985,13 +988,13 @@ export default function Stage({
             <div className="flex items-start gap-3">
               <p className="flex-1">
                 <b>{shared.copied ? "Link copied." : "Copy this link to share the flyover."}</b>{" "}
-                <span className="text-white/70">Anyone with it can watch this route with your captions. The route lives in the link itself; nothing is stored on a server.</span>
+                <span className="text-muted">Anyone with it can watch this route with your captions. The route lives in the link itself; nothing is stored on a server.</span>
               </p>
-              <button onClick={() => setShared(null)} className="rounded-full px-2 text-white/60 hover:text-white" aria-label="Close">
+              <button onClick={() => setShared(null)} className="rounded-full px-2 text-muted hover:text-fg" aria-label="Close">
                 ✕
               </button>
             </div>
-            <input readOnly value={shared.url} onFocus={(e) => e.currentTarget.select()} aria-label="Share link" className="mt-3 w-full rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 font-mono text-xs text-white/80" />
+            <input readOnly value={shared.url} onFocus={(e) => e.currentTarget.select()} aria-label="Share link" className="mt-3 w-full rounded-lg border border-line-2 bg-ink/60 px-2.5 py-1.5 font-mono text-xs text-white/80" />
           </div>
         )}
 
@@ -1007,7 +1010,7 @@ export default function Stage({
 
         {phase === "loading" && (
           <div className="absolute inset-0 grid place-items-center bg-ink">
-            <div className="animate-pulse text-sm tracking-wide text-white/60">Loading terrain…</div>
+            <div className="animate-pulse text-sm tracking-wide text-muted">Loading terrain…</div>
           </div>
         )}
       </div>

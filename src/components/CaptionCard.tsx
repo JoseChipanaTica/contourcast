@@ -11,11 +11,11 @@ export function CaptionCard({ cue, speaking = false, ref }: { cue: Cue; speaking
     >
       <div className="mb-1.5 flex items-center gap-2">
         <span className="h-2.5 w-2.5 rotate-45 rounded-[1px]" style={{ background: color, boxShadow: `0 0 12px ${color}` }} />
-        <span className="font-mono text-[11px] uppercase tracking-[0.18em]" style={{ color }}>
+        <span className="font-mono text-[11px] uppercase tracking-[0.18em]" style={{ color: `color-mix(in srgb, ${color} 62%, var(--fg))` }}>
           {label}
         </span>
         {speaking && (
-          <span className="ml-auto inline-flex items-center gap-2 text-[11px] text-white/60" aria-label="Narrating">
+          <span className="ml-auto inline-flex items-center gap-2 text-[11px] text-muted" aria-label="Narrating">
             <span className="voice-bars" aria-hidden>
               <i />
               <i />
@@ -26,10 +26,10 @@ export function CaptionCard({ cue, speaking = false, ref }: { cue: Cue; speaking
           </span>
         )}
       </div>
-      <div className="text-balance font-display text-2xl font-bold leading-[1.08] tracking-tight text-white sm:text-[30px]">
+      <div className="text-balance font-display text-2xl font-bold leading-[1.08] tracking-tight text-fg sm:text-[30px]">
         {cue.text}
       </div>
-      {cue.detail && <div className="mt-1.5 font-mono text-[13px] text-white/75">{cue.detail}</div>}
+      {cue.detail && <div className="mt-1.5 font-mono text-[13px] text-muted">{cue.detail}</div>}
     </div>
   );
 }

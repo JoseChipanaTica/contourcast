@@ -23,6 +23,7 @@
   --rose: #ff5d7a;
   --pill: rgb(18 23 19 / 0.85);
   --shadow: rgb(0 0 0 / 0.55);
+  --glass-bg: color-mix(in srgb, var(--panel) 62%, transparent);
 }
 :root {
   color-scheme: dark;
@@ -51,7 +52,8 @@
     --rose: #cc3352;
     --pill: rgb(251 252 248 / 0.85);
     --shadow: rgb(40 50 30 / 0.22);
-    color-scheme: light;
+    --glass-bg: color-mix(in srgb, var(--panel) 82%, transparent);
+  color-scheme: light;
   }
 }
 :root[data-theme="light"] {
@@ -72,6 +74,7 @@
   --rose: #cc3352;
   --pill: rgb(251 252 248 / 0.85);
   --shadow: rgb(40 50 30 / 0.22);
+  --glass-bg: color-mix(in srgb, var(--panel) 82%, transparent);
   color-scheme: light;
 }
 
@@ -105,10 +108,10 @@ body {
   font-family: var(--font-body), system-ui, sans-serif;
 }
 
-/* Frosted controls over the map. */
+/* Frosted controls over the map; they follow the theme, the map behind them doesn't. */
 .glass {
-  border: 1px solid rgb(237 241 230 / 0.14);
-  background: rgb(10 13 11 / 0.55);
+  border: 1px solid var(--line-2);
+  background: var(--glass-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }

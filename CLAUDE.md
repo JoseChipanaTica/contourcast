@@ -29,8 +29,9 @@ that makes that moment better.
   with CSS animations only — no map and no client JS. "Watch Mount Whitney" opens `/fly?sample`.
 - `src/components/` — client components. `Stage.tsx` owns the MapLibre map and the animation
   loop; it is loaded with `next/dynamic({ ssr: false })` from a client component.
-- Theme: tokens in `globals.css`, dark-first with a light mode. Anything with `.screen` (the
-  flyover, code blocks) stays dark in both themes.
+- Theme: tokens in `globals.css`, dark-first with a light mode, on the landing page and /fly alike
+  (`ThemeToggle`, saved as `cc-theme`). `.glass` overlays follow it; text drawn straight on the map stays
+  white. `.screen` (code blocks) stays dark. Recordings keep the dark caption style.
 - `src/app/api/captions/route.ts` — the only server code. Sends compact segment stats (never the
   raw track) to Claude and returns structured captions. Must degrade gracefully with no key.
 - Data flow: GPX text → `parseGpx` → `buildProfile` (20 m resample, smoothed) → `detectSegments`

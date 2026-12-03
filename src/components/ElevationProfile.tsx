@@ -85,9 +85,9 @@ export function ElevationProfile({
 
   return (
     <div className="relative h-full w-full select-none px-4 pb-6 pt-3 sm:px-6">
-      <div className="pointer-events-none absolute left-4 top-1 z-10 flex gap-3 font-mono text-[11px] text-white/55 sm:left-6">
+      <div className="pointer-events-none absolute left-4 top-1 z-10 flex gap-3 font-mono text-[11px] text-muted sm:left-6">
         <span>{Math.round(profile.maxEle)} m</span>
-        <span ref={readout} className="text-white/90" />
+        <span ref={readout} className="text-fg" />
       </div>
       <div
         ref={container}
@@ -117,8 +117,8 @@ export function ElevationProfile({
           {segments.exposure.map((c) => (
             <rect key={c.id} x={x(c.start)} width={Math.max(2, x(c.end) - x(c.start))} y={H - 4} height="4" fill="#ff5d7a" />
           ))}
-          <path d={area} fill="#b6cc9c" opacity="0.07" />
-          <path d={line} fill="none" stroke="#b6cc9c" strokeOpacity="0.4" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
+          <path d={area} style={{ fill: "var(--muted)" }} opacity="0.1" />
+          <path d={line} fill="none" style={{ stroke: "var(--muted)" }} strokeOpacity="0.5" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
           <g clipPath={`url(#${clipId})`}>
             <path d={area} fill={`url(#${gradId})`} />
             <path d={line} fill="none" stroke={accent} strokeWidth="2" vectorEffect="non-scaling-stroke" />
@@ -138,14 +138,14 @@ export function ElevationProfile({
             </div>
           ))}
 
-        <div ref={cursor} className="pointer-events-none absolute inset-y-0 w-px bg-white/70" style={{ left: 0 }} />
+        <div ref={cursor} className="pointer-events-none absolute inset-y-0 w-px bg-fg/70" style={{ left: 0 }} />
         <div
           ref={dot}
-          className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0a0d0b] bg-lime shadow-[0_0_12px_3px_rgb(223_242_122/0.55)]"
+          className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-lime shadow-[0_0_12px_3px_rgb(223_242_122/0.55)]"
           style={{ left: 0, top: "100%" }}
         />
 
-        <div className="pointer-events-none absolute inset-x-0 top-full mt-1.5 font-mono text-[10px] text-white/40">
+        <div className="pointer-events-none absolute inset-x-0 top-full mt-1.5 font-mono text-[10px] text-faint">
           {kmTicks.map((d) => (
             <span key={d} className="absolute -translate-x-1/2" style={{ left: `${(d / profile.total) * 100}%` }}>
               {formatDistance(d)}

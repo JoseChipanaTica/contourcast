@@ -21,19 +21,19 @@ export function CaptionEditor({
   onAdd,
 }: CaptionEdits & { cues: Cue[]; getPosition: () => number; onClose: () => void }) {
   const [draft, setDraft] = useState("");
-  const field = "w-full rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-sm text-white outline-none focus:border-lime/70";
+  const field = "w-full rounded-lg border border-line-2 bg-ink/60 px-2.5 py-1.5 text-sm text-fg outline-none focus:border-lime/70";
 
   return (
     <aside className="glass absolute bottom-3 right-[64px] top-24 z-30 sm:right-[76px] flex w-[min(380px,calc(100%-1.5rem))] flex-col rounded-2xl shadow-[0_20px_50px_rgb(0_0_0/0.5)]">
-      <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+      <header className="flex items-center justify-between border-b border-line-2 px-4 py-3">
         <h2 className="font-display text-base font-bold">Captions</h2>
-        <button onClick={onClose} className="rounded-full px-2.5 py-1 text-sm text-white/70 hover:bg-white/10 hover:text-white">
+        <button onClick={onClose} className="rounded-full px-2.5 py-1 text-sm text-muted hover:bg-fg/10 hover:text-fg">
           Done
         </button>
       </header>
 
       <form
-        className="grid gap-2 border-b border-white/10 px-4 py-3"
+        className="grid gap-2 border-b border-line-2 px-4 py-3"
         onSubmit={(e) => {
           e.preventDefault();
           if (!draft.trim()) return;
@@ -41,7 +41,7 @@ export function CaptionEditor({
           setDraft("");
         }}
       >
-        <label htmlFor="new-caption" className="text-xs text-white/60">
+        <label htmlFor="new-caption" className="text-xs text-muted">
           Add a caption where the camera is now (drag the profile to move it)
         </label>
         <div className="flex gap-2">
@@ -54,14 +54,14 @@ export function CaptionEditor({
 
       <ol className="flex-1 space-y-2 overflow-y-auto px-4 py-3">
         {cues.map((c) => (
-          <li key={c.id} className="rounded-xl bg-white/[0.04] p-2.5">
+          <li key={c.id} className="rounded-xl bg-fg/[0.04] p-2.5">
             <div className="mb-1.5 flex items-center gap-2 text-[11px]">
               <span className="h-2 w-2 rotate-45" style={{ background: CUE_STYLE[c.kind].color }} />
               <span className="font-mono uppercase tracking-[0.14em]" style={{ color: CUE_STYLE[c.kind].color }}>
                 {CUE_STYLE[c.kind].label}
               </span>
-              <span className="font-mono text-white/45">{formatDistance(c.at)}</span>
-              <button onClick={() => onDelete(c.id)} className="ml-auto rounded px-1.5 text-white/45 hover:text-rose" aria-label={`Remove caption: ${c.text}`}>
+              <span className="font-mono text-faint">{formatDistance(c.at)}</span>
+              <button onClick={() => onDelete(c.id)} className="ml-auto rounded px-1.5 text-faint hover:text-rose" aria-label={`Remove caption: ${c.text}`}>
                 Remove
               </button>
             </div>
@@ -83,7 +83,7 @@ export function CaptionEditor({
               placeholder="Detail line (optional)"
               onBlur={(e) => e.target.value !== (c.detail ?? "") && onEdit(c.id, { text: c.text, detail: e.target.value.trim() || undefined })}
               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-              className={`${field} mt-1.5 font-mono text-xs text-white/80`}
+              className={`${field} mt-1.5 font-mono text-xs text-fg/80`}
             />
           </li>
         ))}

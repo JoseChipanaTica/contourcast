@@ -9,7 +9,7 @@ import { ViewPanel, type ViewSettings } from "./ViewControls";
 /** Label that slides out to the left of a rail button on hover or keyboard focus. */
 function Tip({ children }: { children: ReactNode }) {
   return (
-    <span className="glass pointer-events-none absolute right-full top-1/2 mr-3 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs text-white opacity-0 transition duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100">
+    <span className="glass pointer-events-none absolute right-full top-1/2 mr-3 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs text-fg opacity-0 transition duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100">
       {children}
     </span>
   );
@@ -42,7 +42,7 @@ function RailButton({
       aria-pressed={expanded == null ? active : undefined}
       aria-expanded={expanded}
       className={`group relative grid h-10 w-10 place-items-center rounded-full transition-colors ${
-        active ? "bg-lime text-lime-ink" : "text-white/85 hover:bg-white/10 hover:text-white"
+        active ? "bg-lime text-lime-ink" : "text-fg/85 hover:bg-fg/10 hover:text-fg"
       }`}
     >
       {icon}
@@ -51,7 +51,7 @@ function RailButton({
   );
 }
 
-const Rule = () => <span className="my-1 h-px w-6 bg-white/15" aria-hidden />;
+const Rule = () => <span className="my-1 h-px w-6 bg-fg/15" aria-hidden />;
 
 function elapsed(ms: number) {
   const s = Math.floor(ms / 1000);
@@ -181,10 +181,10 @@ export function Rail({
               }}
               disabled={recording !== "idle"}
               aria-pressed={format === f}
-              className={`flex items-center justify-between rounded-xl px-3 py-2 text-left text-sm ${format === f ? "bg-lime font-semibold text-lime-ink" : "hover:bg-white/10"}`}
+              className={`flex items-center justify-between rounded-xl px-3 py-2 text-left text-sm ${format === f ? "bg-lime font-semibold text-lime-ink" : "hover:bg-fg/10"}`}
             >
               <span className="font-mono">{f}</span>
-              <span className={`text-xs ${format === f ? "text-lime-ink/70" : "text-white/55"}`}>{f === "16:9" ? "YouTube, web" : f === "9:16" ? "Reels, TikTok" : "Feeds"}</span>
+              <span className={`text-xs ${format === f ? "text-lime-ink/70" : "text-muted"}`}>{f === "16:9" ? "YouTube, web" : f === "9:16" ? "Reels, TikTok" : "Feeds"}</span>
             </button>
           ))}
         </div>
