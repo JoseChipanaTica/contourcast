@@ -1,4 +1,5 @@
 import { CHORD_SECONDS, chordAt, midiToHz, musicLevel } from "@/lib/music";
+import { startTicker } from "./ticker";
 import type { AudioBus } from "./audio";
 
 /** Overall volume; the music is a bed under the captions, not the show. */
@@ -15,7 +16,7 @@ export class MusicBed {
   private level: GainNode;
   private filter: BiquadFilterNode;
   private voices: { oscs: OscillatorNode[]; gain: GainNode }[] = [];
-  private chordTimer = 0;
+  private stopChords: (() => void) | null = null;
   private startedAt = 0;
   private lastKey = "";
 
@@ -37,7 +38,8 @@ export class MusicBed {
     await this.bus.resume();
     this.startedAt = this.ctx.currentTime;
     this.playChord(chordAt(0));
-    this.chordTimer = window.setInterval(() => this.playChord(chordAt(this.ctx.currentTime - this.startedAt)), CHORD_SECONDS * 1000);
+    // A worker's timer: page timers slow to a crawl in a background tab, and recordings keep going there.
+    this.stopChords = startTicker(1 / CHORD_SECONDS, () => this.playChord(chordAt(this.ctx.currentTime - this.startedAt)));
   }
 
   private playChord(notes: number[]) {
@@ -78,7 +80,8 @@ export class MusicBed {
   }
 
   async stop() {
-    window.clearInterval(this.chordTimer);
+    this.stopChords?.();
+    this.stopChords = null;
     this.level.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3);
     await new Promise((r) => setTimeout(r, 600));
     for (const v of this.voices) v.oscs.forEach((o) => o.stop());

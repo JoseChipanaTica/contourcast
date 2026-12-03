@@ -29,12 +29,17 @@ import { ElevationProfile, type ProfileHandle } from "./ElevationProfile";
 import { AudioBus } from "./audio";
 import { MusicBed } from "./music";
 import { Narrator, type Voice } from "./narrator";
+import { startTicker } from "./ticker";
 import { createRecorder, type Recorder, type VideoFormat } from "./recorder";
 import { intensityAt } from "@/lib/music";
 
 const EXAGGERATION = 1.35;
 /** Degrees of slow side-to-side drift so long straight sections still feel alive. */
 const SWAY_DEG = 7;
+/** A photo's pin stays in the video until the camera is this far past it. */
+const PHOTO_PIN_BEHIND_M = 60;
+/** Frame rate of a recording while its tab is in the background (the video is captured at 30). */
+const BACKGROUND_FPS = 30;
 /** Camera slows to this fraction of cruise speed while a caption is on screen. */
 const CAPTION_SLOWDOWN = 0.45;
 const CAPTION_SECONDS = 3.8;
@@ -673,8 +678,10 @@ export default function Stage({
     };
 
     let raf = 0;
+    /** Set while a recording runs in a hidden tab: a worker drives the frames instead of the browser. */
+    let stopTicker: (() => void) | null = null;
     const frame = (t: number) => {
-      raf = requestAnimationFrame(frame);
+      if (!stopTicker) raf = requestAnimationFrame(frame);
       const dt = s.lastT ? Math.min(0.05, (t - s.lastT) / 1000) : 0;
       s.lastT = t;
       const now = performance.now();
@@ -760,11 +767,30 @@ export default function Stage({
         s.lightAt = now;
         applyLight(map, s.d);
       }
+      // In a hidden tab MapLibre doesn't paint on its own: render now, so the recorder copies this frame.
+      if (stopTicker) map.redraw();
       recorderRef.current?.drawFrame();
     };
     raf = requestAnimationFrame(frame);
 
+    // A recording keeps going when the user switches tabs: hand the frames to a worker's timer while
+    // hidden, and back to the browser when they return. Without a recording, a hidden tab just pauses.
+    const onVisibility = () => {
+      if (document.hidden && recorderRef.current && !stopTicker) {
+        cancelAnimationFrame(raf);
+        stopTicker = startTicker(BACKGROUND_FPS, () => frame(performance.now()));
+      } else if (!document.hidden && stopTicker) {
+        stopTicker();
+        stopTicker = null;
+        s.lastT = 0;
+        raf = requestAnimationFrame(frame);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
     return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      stopTicker?.();
       cancelAnimationFrame(raf);
       narrator.current?.dispose();
       narrator.current = null;
@@ -887,6 +913,12 @@ export default function Stage({
           titleCard: s.phase === "overview" || s.phase === "dive",
           look: LOOKS[s.routeLook],
           language: langRef.current.language,
+          // Only the photos still ahead: a spot behind the camera projects to a meaningless place on screen.
+          photos: cuesRef.current.flatMap((c) => {
+            if (c.kind !== "photo" || !c.photo || c.at < s.d - PHOTO_PIN_BEHIND_M) return [];
+            const at = map.project(pointAt(profile, c.at));
+            return [{ x: at.x, y: at.y, url: c.photo.url }];
+          }),
           stats: hudText(s.d),
           start: LOOKS[s.routeLook].startDot ? map.project(profile.coords[0]) : null,
           tint: s.look && s.look.tintOpacity > 0 ? { color: s.look.tint, opacity: s.look.tintOpacity } : null,
@@ -896,10 +928,14 @@ export default function Stage({
     recorderRef.current = rec;
     rec.start();
     replay();
+    // Polled from a worker so the video ends on time even if the tab is in the background.
     const waitForDone = () =>
       new Promise<void>((resolve) => {
-        const check = () => (st.current.phase === "done" ? resolve() : setTimeout(check, 200));
-        check();
+        const stop = startTicker(5, () => {
+          if (st.current.phase !== "done") return;
+          stop();
+          resolve();
+        });
       });
     await waitForDone();
     setRecording("saving");

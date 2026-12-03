@@ -95,6 +95,9 @@ that makes that moment better.
   container — size the container with an inline style or the canvas collapses to 300 px.
 - The camera is a planned drone (`cameraRig` / `planCameraAltitudes` in `src/lib/camera.ts`), aimed with
   `map.calculateCameraOptionsFromTo`. Altitudes are multiplied by the terrain exaggeration in `Stage.tsx`.
+- Recordings keep going in a background tab: while recording and hidden, `Stage` drives frames from a worker
+  timer (`components/ticker.ts`) and calls `map.redraw()`, since rAF stops there; music chords use the same ticker.
+  Playwright can't hide a tab (it disables backgrounding), so test this by stubbing rAF and `document.hidden`.
 - Recording needs `preserveDrawingBuffer: true` on the map canvas; Chrome only respects the bitrate with
   `videoBitrateMode: "variable"`.
 - Headless check: Playwright Chromium with `--use-angle=metal` renders the terrain fine on macOS.

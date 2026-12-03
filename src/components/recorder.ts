@@ -51,6 +51,8 @@ export function createRecorder(opts: {
     look: Look;
     /** The captions' language, for the label over each one. */
     language: LanguageCode;
+    /** The user's photos on the route, in map-container CSS pixels (DOM markers on screen). */
+    photos: { x: number; y: number; url: string }[];
     /** The stats block's values, worded as on screen. */
     stats: { dist: string; time: string; ele: string };
     /** Start of the route in map-container CSS pixels, when the look marks it. */
@@ -331,6 +333,34 @@ export function createRecorder(opts: {
     ctx.restore();
   }
 
+  /** A photo's map pin, as on screen: a round thumbnail on a short white stem standing on the spot. */
+  function drawPhotoPin(px: number, py: number, url: string) {
+    const r = 26 * u;
+    const stem = 16 * u;
+    const cy = py - stem - r;
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.45)";
+    ctx.shadowBlur = 14 * u;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(px - 1.75 * u, cy, 3.5 * u, stem + r);
+    ctx.beginPath();
+    ctx.arc(px, cy, r + 3.5 * u, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    const img = imageFor(url);
+    ctx.beginPath();
+    ctx.arc(px, cy, r, 0, Math.PI * 2);
+    if (img) {
+      ctx.clip();
+      const k = Math.max((2 * r) / img.naturalWidth, (2 * r) / img.naturalHeight);
+      ctx.drawImage(img, px - (img.naturalWidth * k) / 2, cy - (img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+    } else {
+      ctx.fillStyle = "#d9dccf";
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawRing(px: number, py: number) {
     ctx.fillStyle = "rgba(18,22,18,0.5)";
     ctx.beginPath();
@@ -448,7 +478,7 @@ export function createRecorder(opts: {
     },
     drawFrame() {
       if (rec.state !== "recording") return;
-      const { d, caption, head, leaderTo, titleCard, tint, look, stats, start, language } = getState();
+      const { d, caption, head, leaderTo, titleCard, tint, look, stats, start, language, photos } = getState();
       const accent = look.accent;
       // Cover-crop the map canvas into the 16:9 frame.
       const srcAspect = src.width / src.height;
@@ -464,6 +494,11 @@ export function createRecorder(opts: {
       // Map-container CSS px → output px.
       const pr = src.width / (src.clientWidth || src.width);
       const toOut = (p: { x: number; y: number }) => ({ x: ((p.x * pr - sx) * w) / sw, y: ((p.y * pr - sy) * h) / sh });
+
+      for (const ph of photos) {
+        const p = toOut(ph);
+        if (p.x > -40 * u && p.x < w + 40 * u && p.y > 0 && p.y < h) drawPhotoPin(p.x, p.y, ph.url);
+      }
 
       if (tint) {
         ctx.save();
