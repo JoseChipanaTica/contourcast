@@ -17,7 +17,7 @@ import type { Cue } from "@/lib/types";
 import { CaptionCard } from "./CaptionCard";
 import { CaptionEditor, type CaptionEdits } from "./CaptionEditor";
 import { TitleCard } from "./TitleCard";
-import { Dock } from "./Dock";
+import { Rail } from "./Rail";
 import { PauseIcon, PlayIcon, ReplayIcon, ShareIcon, UploadIcon } from "./icons";
 import type { Pace } from "./ViewControls";
 import { ElevationProfile, type ProfileHandle } from "./ElevationProfile";
@@ -800,9 +800,9 @@ export default function Stage({
           </g>
         </svg>
 
-        {/* Top bar: what you're watching (left), the controls (centre), the track itself (right).
-            Below 2xl the controls take their own row so nothing crowds the title. */}
-        <div className="absolute inset-x-0 top-0 z-20 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 px-4 pt-4 sm:px-6 sm:pt-5 2xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        {/* Top bar: what you're watching (left), the track itself (right). The flyover controls live
+            in the rail on the right edge. */}
+        <div className="absolute inset-x-0 top-0 z-20 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 px-4 pt-4 sm:px-6 sm:pt-5">
           <div className="pointer-events-none min-w-0">
             <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-lime">Contourcast</div>
             <div className="mt-1 truncate font-display text-lg font-bold leading-tight drop-shadow sm:text-2xl">{track.name}</div>
@@ -827,35 +827,7 @@ export default function Stage({
             </div>
           ) : (
             <>
-              <div className="col-span-2 row-start-2 flex min-w-0 justify-start sm:justify-center 2xl:col-span-1 2xl:col-start-2 2xl:row-start-1">
-                <Dock
-                  playing={playing}
-                  done={phase === "done"}
-                  onTogglePlay={togglePlay}
-                  musicOn={musicOn}
-                  onMusic={toggleMusic}
-                  narrate={narrate}
-                  onNarrate={toggleNarration}
-                  voice={voice}
-                  view={{
-                    camera,
-                    onCamera: chooseCamera,
-                    light,
-                    onLight: chooseLight,
-                    lightNote,
-                    pace,
-                    onPace: choosePace,
-                    hasTimes: Boolean(profile.time),
-                  }}
-                  editing={editing}
-                  onEdit={edits ? () => setEditing((e) => !e) : undefined}
-                  format={format}
-                  onFormat={setFormat}
-                  recording={phase === "loading" ? "saving" : recording}
-                  onRecord={record}
-                />
-              </div>
-              <div className="col-start-2 row-start-1 flex items-center gap-2 justify-self-end 2xl:col-start-3">
+              <div className="flex items-center gap-2 justify-self-end">
                 {onShare && (
                   <button onClick={share} className="glass inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-sm hover:bg-black/70" title="Copy a link that replays this flyover">
                     <ShareIcon />
@@ -873,18 +845,49 @@ export default function Stage({
           )}
         </div>
 
+        {!embedded && (
+          <div className="absolute right-3 top-1/2 z-20 -translate-y-1/2 sm:right-5">
+            <Rail
+              playing={playing}
+              done={phase === "done"}
+              onTogglePlay={togglePlay}
+              musicOn={musicOn}
+              onMusic={toggleMusic}
+              narrate={narrate}
+              onNarrate={toggleNarration}
+              voice={voice}
+              view={{
+                camera,
+                onCamera: chooseCamera,
+                light,
+                onLight: chooseLight,
+                lightNote,
+                pace,
+                onPace: choosePace,
+                hasTimes: Boolean(profile.time),
+              }}
+              editing={editing}
+              onEdit={edits ? () => setEditing((e) => !e) : undefined}
+              format={format}
+              onFormat={setFormat}
+              recording={phase === "loading" ? "saving" : recording}
+              onRecord={record}
+            />
+          </div>
+        )}
+
         {(phase === "overview" || phase === "dive") && (
           <div className="pointer-events-none absolute inset-x-0 top-[18%] flex justify-center px-4">
             <TitleCard name={track.name} profile={profile} />
           </div>
         )}
 
-        <div className="pointer-events-none absolute bottom-6 left-4 right-4 sm:bottom-8 sm:left-8">
+        <div className={`pointer-events-none absolute bottom-6 left-4 sm:bottom-8 sm:left-8 ${embedded ? "right-4" : "right-[68px] sm:right-24"}`}>
           {caption && <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} speaking={speaking === caption.id} />}
         </div>
 
         {shared && (
-          <div role="status" className="glass absolute left-1/2 top-36 z-30 2xl:top-24 w-[min(520px,calc(100%-2rem))] -translate-x-1/2 rounded-2xl p-4 text-sm shadow-[0_20px_50px_rgb(0_0_0/0.45)]">
+          <div role="status" className="glass absolute left-1/2 top-24 z-30 w-[min(520px,calc(100%-2rem))] -translate-x-1/2 rounded-2xl p-4 text-sm shadow-[0_20px_50px_rgb(0_0_0/0.45)]">
             <div className="flex items-start gap-3">
               <p className="flex-1">
                 <b>{shared.copied ? "Link copied." : "Copy this link to share the flyover."}</b>{" "}

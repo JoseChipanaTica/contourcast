@@ -51,9 +51,11 @@ that makes that moment better.
   line by URL. Auth: `AI_GATEWAY_API_KEY`, else the Vercel OIDC token. Music and narration share one
   `AudioBus` (Web Audio) that also feeds the recorder. If the route fails, `Narrator` falls back to the
   Web Speech API, which recordings can't capture. Edited captions drop Claude's narration.
-- The /fly controls live in `Dock.tsx` (playback | sound | view + captions | record); Share and New
-  track sit apart on the right. Centered in the top bar at 2xl, on their own row below that. The recorder takes a `VideoFormat`
-  (16:9, 9:16, 1:1); `Stage` reframes the map to that shape while recording.
+- The /fly controls live in `Rail.tsx`: a vertical icon rail on the map's right edge (playback | music,
+  narration | view, captions | format, record), tooltips to the left, panels open to its left. Share and
+  New track sit top-right; the caption and the caption editor leave room for the rail.
+- The recorder takes a `VideoFormat` (16:9, 9:16, 1:1); `Stage` reframes the map to that shape while
+  recording.
 
 ## Conventions
 

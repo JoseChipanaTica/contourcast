@@ -68,3 +68,9 @@ export const ChevronIcon = () => (
     <path d="M6 9l6 6 6-6" />
   </Icon>
 );
+export const FilmIcon = () => (
+  <Icon>
+    <rect x="3" y="6" width="18" height="12" rx="2" />
+    <path d="M7 6v12M17 6v12M3 10h4M3 14h4M17 10h4M17 14h4" />
+  </Icon>
+);
