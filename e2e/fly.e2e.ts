@@ -69,6 +69,9 @@ test("captions can be edited, and a share link replays them", async ({ page, con
   const link = await page.getByLabel("Share link").inputValue();
   expect(link).toMatch(/\/fly#t=[A-Za-z0-9_-]+$/);
 
+  // CI renders WebGL in software on two cores: a second flyover running beside the first can starve the
+  // viewer for tens of seconds, so stop the sharer's before opening the link.
+  await page.close();
   const viewer = await context.newPage();
   await viewer.goto(link);
   await expect(viewer.getByRole("toolbar", { name: "Flyover controls" })).toBeVisible();
