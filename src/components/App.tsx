@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { Logo } from "./Logo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyzeGpx, analyzeProfile, analyzeTrack, cueKey, fetchAiCaptions, withOsm, type AnalyzedTrack } from "@/lib/analyze";
 import { decodeShare, encodeShare, shareFragment } from "@/lib/share";
@@ -293,7 +294,8 @@ function Landing({
   return (
     <main className="screen relative flex min-h-dvh flex-col bg-ink">
       <header className="flex items-center justify-between px-4 py-4 sm:px-8">
-        <Link href="/" className="font-display text-[17px] font-extrabold tracking-tight [font-stretch:115%]">
+        <Link href="/" className="flex items-center gap-2.5 font-display text-[17px] font-extrabold tracking-tight [font-stretch:115%]">
+          <Logo />
           Contourcast
         </Link>
         <a href="https://github.com/JoseChipanaTica/contourcast" className="text-sm text-muted hover:text-fg">

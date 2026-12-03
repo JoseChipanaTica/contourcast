@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CaptionsIcon, FilmIcon, MusicIcon, PeakIcon, ShareIcon, UploadIcon, ViewIcon, VoiceIcon } from "@/components/icons";
 import { HeroProfile } from "@/components/landing/HeroProfile";
+import { Logo } from "@/components/Logo";
 import { SampleRedirect } from "@/components/landing/SampleRedirect";
 import { ThemeToggle } from "@/components/landing/ThemeToggle";
 import { getSampleStats } from "./sample-stats";
@@ -43,11 +44,7 @@ export default async function Home() {
       <header className="sticky top-0 z-20 border-b border-line bg-ink/85 py-3 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1240px] items-center gap-4 px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5 font-display text-[17px] font-extrabold tracking-tight [font-stretch:115%]">
-            <svg width="28" height="28" viewBox="0 0 28 28" className="text-accent" aria-hidden>
-              <circle cx="14" cy="14" r="13" fill="none" stroke="currentColor" strokeOpacity=".35" />
-              <path d="M5 18c3-1 4-6 7-6s3 4 5 4 3-6 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              <circle cx="23" cy="9" r="2.4" fill="currentColor" />
-            </svg>
+            <Logo />
             Contourcast
           </Link>
           <nav className="mx-auto hidden gap-1 rounded-full border border-line bg-pill p-1.5 backdrop-blur md:flex" aria-label="Sections">
