@@ -30,7 +30,7 @@ export function CaptionEditor({
   const field = "w-full rounded-lg border border-line-2 bg-ink/60 px-2.5 py-1.5 text-sm text-fg outline-none focus:border-lime/70";
 
   return (
-    <aside className="glass absolute bottom-3 right-[64px] top-24 z-30 sm:right-[76px] flex w-[min(380px,calc(100%-1.5rem))] flex-col rounded-2xl shadow-[0_20px_50px_rgb(0_0_0/0.5)]">
+    <aside className="glass absolute bottom-3 right-[64px] top-24 z-30 flex w-[min(380px,calc(100%-1.5rem))] flex-col rounded-2xl shadow-[0_20px_50px_rgb(0_0_0/0.5)] sm:right-[76px] max-sm:fixed max-sm:inset-x-0 max-sm:bottom-[var(--bar-h)] max-sm:top-[28dvh] max-sm:w-auto max-sm:rounded-b-none max-sm:bg-panel max-sm:backdrop-blur-none">
       <header className="flex items-center justify-between border-b border-line-2 px-4 py-3">
         <h2 className="font-display text-base font-bold">Captions</h2>
         <button onClick={onClose} className="rounded-full px-2.5 py-1 text-sm text-muted hover:bg-fg/10 hover:text-fg">

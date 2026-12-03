@@ -29,6 +29,7 @@ import { ElevationProfile, type ProfileHandle } from "./ElevationProfile";
 import { AudioBus } from "./audio";
 import { MusicBed } from "./music";
 import { Narrator, type Voice } from "./narrator";
+import { isPhone } from "./phone";
 import { startTicker } from "./ticker";
 import { createRecorder, type Recorder, type VideoFormat } from "./recorder";
 import { intensityAt } from "@/lib/music";
@@ -221,7 +222,8 @@ export default function Stage({
   const [phase, setPhaseState] = useState<Phase>("loading");
   const [playing, setPlaying] = useState(true);
   const [recording, setRecording] = useState<"idle" | "recording" | "saving">("idle");
-  const [format, setFormat] = useState<VideoFormat>("16:9");
+  // On a phone the video is most likely headed for Reels or TikTok.
+  const [format, setFormat] = useState<VideoFormat>(() => (isPhone() ? "9:16" : "16:9"));
   /** While recording 9:16 or 1:1, the map itself takes that shape so the video isn't a blurry crop. */
   const [framing, setFraming] = useState<VideoFormat | null>(null);
   const [camera, setCamera] = useState<CameraStyle>(DEFAULT_CAMERA);
@@ -639,6 +641,8 @@ export default function Stage({
 
     map.on("load", () => {
       mapLoaded.current = true;
+      // MapLibre opens the compact credit at first; on a phone it covers the bottom of the map. It stays one tap away.
+      if (isPhone()) map.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
       map.addSource("route", {
         type: "geojson",
         lineMetrics: true,
@@ -1021,7 +1025,7 @@ export default function Stage({
   }, [framing]);
 
   return (
-    <div className="fixed inset-0 flex flex-col bg-ink">
+    <div className="fixed inset-0 flex flex-col bg-ink max-sm:pb-[var(--bar-h)]">
       <div ref={stageEl} className="relative min-h-0 flex-1 overflow-hidden">
         {/* Inline style: maplibre-gl.css sets `.maplibregl-map { position: relative }`, which beats a class. */}
         <div
@@ -1114,7 +1118,7 @@ export default function Stage({
           </div>
         </div>
 
-        <div className="absolute right-3 top-1/2 z-20 -translate-y-1/2 sm:right-5">
+        <div className="absolute right-3 top-1/2 z-20 -translate-y-1/2 sm:right-5 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:right-0 max-sm:top-auto max-sm:translate-y-0">
           <Rail
             playing={playing}
             done={phase === "done"}
@@ -1153,13 +1157,13 @@ export default function Stage({
           </div>
         )}
 
-        <div className={`pointer-events-none absolute bottom-6 left-4 sm:bottom-8 sm:left-8 right-[68px] sm:right-24`}>
+        <div className={`pointer-events-none absolute bottom-6 left-4 sm:bottom-8 sm:left-8 right-4 sm:right-24`}>
           {caption && <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} speaking={speaking === caption.id} language={language} />}
         </div>
 
         {/* The user's photo, on its own beside the captions: bottom-right on wide screens (clear of the rail and
             its REC timer), under the top bar otherwise. */}
-        <div className="pointer-events-none absolute right-[64px] top-20 sm:right-24 lg:bottom-8 lg:right-44 lg:top-auto">
+        <div className="pointer-events-none absolute right-4 top-32 sm:right-24 sm:top-20 lg:bottom-8 lg:right-44 lg:top-auto">
           {photo && <PhotoPrint key={photo.id} cue={photo} />}
         </div>
 
@@ -1195,7 +1199,7 @@ export default function Stage({
         )}
       </div>
 
-      <div className="h-[132px] shrink-0 border-t border-line bg-ink sm:h-[150px]">
+      <div className="h-[92px] shrink-0 border-t border-line bg-ink sm:h-[150px]">
         <ElevationProfile ref={profileRef} profile={profile} segments={track.segments} cues={cues} onSeek={seek} accent={routeLook.accent} />
       </div>
     </div>

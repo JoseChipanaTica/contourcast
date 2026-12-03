@@ -5,12 +5,13 @@ import { CaptionsIcon, FilmIcon, MusicIcon, PauseIcon, PlayIcon, ReplayIcon, Vie
 import { LANGUAGES, type LanguageCode } from "@/lib/languages";
 import type { Voice } from "./narrator";
 import { VIDEO_FORMATS, type VideoFormat } from "./recorder";
+import { useIsPhone } from "./phone";
 import { ViewPanel, type ViewSettings } from "./ViewControls";
 
 /** Label that slides out to the left of a rail button on hover or keyboard focus. */
 function Tip({ children }: { children: ReactNode }) {
   return (
-    <span className="glass pointer-events-none absolute right-full top-1/2 mr-3 -translate-y-1/2 translate-x-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs text-fg opacity-0 transition duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100">
+    <span className="glass pointer-events-none absolute right-full top-1/2 mr-3 -translate-y-1/2 translate-x-1 whitespace-nowrap max-sm:hidden rounded-lg px-2.5 py-1 text-xs text-fg opacity-0 transition duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100">
       {children}
     </span>
   );
@@ -52,7 +53,7 @@ function RailButton({
   );
 }
 
-const Rule = () => <span className="my-1 h-px w-6 bg-fg/15" aria-hidden />;
+const Rule = () => <span className="my-1 h-px w-6 bg-fg/15 max-sm:mx-0.5 max-sm:my-0 max-sm:h-6 max-sm:w-px" aria-hidden />;
 
 function elapsed(ms: number) {
   const s = Math.floor(ms / 1000);
@@ -127,12 +128,19 @@ export function Rail({
     return () => clearInterval(t);
   }, [recording]);
 
+  const phone = useIsPhone();
   const toggle = (panel: "voice" | "view" | "format") => setOpen((o) => (o === panel ? null : panel));
   const playLabel = done ? "Replay" : playing ? "Pause" : "Play";
 
   return (
     <div ref={root} className="relative">
-      <div className="glass flex flex-col items-center gap-1 rounded-full p-1.5 shadow-[0_12px_36px_rgb(0_0_0/0.35)]" role="toolbar" aria-orientation="vertical" aria-label="Flyover controls">
+      {/* A vertical rail on the map's right edge; on a phone, a bar across the bottom within thumb reach. */}
+      <div
+        className="glass flex flex-col items-center gap-1 rounded-full p-1.5 shadow-[0_12px_36px_rgb(0_0_0/0.35)] max-sm:h-[var(--bar-h)] max-sm:w-full max-sm:flex-row max-sm:justify-around max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:bg-ink max-sm:px-2 max-sm:pb-[env(safe-area-inset-bottom)] max-sm:shadow-none"
+        role="toolbar"
+        aria-orientation={phone ? "horizontal" : "vertical"}
+        aria-label="Flyover controls"
+      >
         <RailButton label={playLabel} hint={`${playLabel} (Space)`} icon={done ? <ReplayIcon /> : playing ? <PauseIcon /> : <PlayIcon />} onClick={onTogglePlay} />
         <Rule />
         <RailButton label="Music" hint="Music: builds on climbs, ducks under captions" icon={<MusicIcon />} active={musicOn} onClick={onMusic} />
@@ -158,14 +166,14 @@ export function Rail({
           }}
           disabled={recording !== "idle"}
           aria-label={recording === "recording" ? `Recording ${elapsed(recordedMs)}` : recording === "saving" ? "Saving video" : `Record a ${format} video`}
-          className="group relative mt-1 grid h-10 w-10 place-items-center rounded-full bg-rose hover:brightness-110 disabled:cursor-default"
+          className="group relative mt-1 grid h-10 w-10 place-items-center rounded-full bg-rose hover:brightness-110 disabled:cursor-default max-sm:mt-0"
         >
           <span className={`h-3 w-3 rounded-full bg-[#1a0508] ${recording === "recording" ? "animate-pulse" : ""}`} />
           {recording === "idle" ? (
             <Tip>Record a {format} video</Tip>
           ) : (
             // While recording, the timer stays visible instead of waiting for a hover.
-            <span className="pointer-events-none absolute right-full top-1/2 mr-3 -translate-y-1/2 whitespace-nowrap rounded-full bg-rose px-3 py-1 font-mono text-xs font-semibold text-[#1a0508]">
+            <span className="pointer-events-none absolute right-full top-1/2 mr-3 -translate-y-1/2 whitespace-nowrap rounded-full bg-rose px-3 py-1 font-mono text-xs font-semibold text-[#1a0508] max-sm:bottom-full max-sm:right-0 max-sm:top-auto max-sm:mb-2 max-sm:mr-0 max-sm:translate-y-0">
               {recording === "recording" ? `REC ${elapsed(recordedMs)}` : "Saving…"}
             </span>
           )}
@@ -173,7 +181,7 @@ export function Rail({
       </div>
 
       {open === "voice" && (
-        <div className="glass absolute right-full top-1/2 z-30 mr-3 grid w-[300px] -translate-y-1/2 gap-3 rounded-2xl p-4 shadow-[0_20px_50px_rgb(0_0_0/0.45)]">
+        <div className="glass absolute right-full top-1/2 z-30 mr-3 grid w-[300px] -translate-y-1/2 gap-3 rounded-2xl p-4 shadow-[0_20px_50px_rgb(0_0_0/0.45)] max-sm:fixed max-sm:inset-x-0 max-sm:bottom-[var(--bar-h)] max-sm:top-auto max-sm:right-0 max-sm:mr-0 max-sm:w-auto max-sm:bg-panel max-sm:backdrop-blur-none max-sm:translate-y-0 max-sm:max-h-[62dvh] max-sm:overflow-y-auto max-sm:rounded-b-none">
           <button type="button" role="switch" aria-checked={narrate} onClick={onNarrate} className="flex items-center justify-between text-sm font-semibold">
             Narration
             <span className={`relative h-6 w-10 rounded-full transition-colors ${narrate ? "bg-lime" : "bg-fg/20"}`} aria-hidden>
@@ -204,12 +212,12 @@ export function Rail({
         </div>
       )}
       {open === "view" && (
-        <div className="absolute right-full top-1/2 z-30 mr-3 -translate-y-1/2">
+        <div className="absolute right-full top-1/2 z-30 mr-3 -translate-y-1/2 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-[var(--bar-h)] max-sm:top-auto max-sm:right-0 max-sm:mr-0 max-sm:w-auto max-sm:bg-panel max-sm:backdrop-blur-none max-sm:translate-y-0 max-sm:max-h-[62dvh] max-sm:overflow-y-auto max-sm:rounded-b-none">
           <ViewPanel {...view} />
         </div>
       )}
       {open === "format" && (
-        <div className="glass absolute bottom-0 right-full z-30 mr-3 grid w-[200px] gap-1 rounded-2xl p-2 shadow-[0_20px_50px_rgb(0_0_0/0.45)]" role="group" aria-label="Video format">
+        <div className="glass absolute bottom-0 right-full z-30 mr-3 grid w-[200px] gap-1 rounded-2xl p-2 shadow-[0_20px_50px_rgb(0_0_0/0.45)] max-sm:fixed max-sm:inset-x-0 max-sm:bottom-[var(--bar-h)] max-sm:top-auto max-sm:right-0 max-sm:mr-0 max-sm:w-auto max-sm:bg-panel max-sm:backdrop-blur-none max-sm:translate-y-0 max-sm:max-h-[62dvh] max-sm:overflow-y-auto max-sm:rounded-b-none" role="group" aria-label="Video format">
           {VIDEO_FORMATS.map((f) => (
             <button
               key={f}

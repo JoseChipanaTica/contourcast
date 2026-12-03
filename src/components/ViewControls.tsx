@@ -53,7 +53,7 @@ export interface ViewSettings {
 /** Camera style, lighting and pace: changes how the flyover looks, not what it says. */
 export function ViewPanel({ look, onLook, camera, onCamera, light, onLight, lightNote, pace, onPace, hasTimes }: ViewSettings) {
   return (
-    <div className="glass grid w-[300px] gap-4 rounded-2xl p-4 shadow-[0_20px_50px_rgb(0_0_0/0.45)]">
+    <div className="glass grid w-[300px] gap-4 rounded-2xl p-4 shadow-[0_20px_50px_rgb(0_0_0/0.45)] max-sm:w-full max-sm:rounded-b-none max-sm:bg-panel max-sm:backdrop-blur-none">
       <Segmented label="Look" value={look} onChange={onLook} options={LOOK_IDS.map((id) => ({ id, label: LOOKS[id].label }))} />
       <Segmented
         label="Camera"

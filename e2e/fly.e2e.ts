@@ -100,3 +100,19 @@ test("a photo with a GPS tag lands on the route with a pin", async ({ page }) =>
   await expect(page.locator("aside li").filter({ hasText: "5.2 km · GPS" })).toHaveCount(1);
   await expect(page.locator(".photo-pin")).toHaveCount(1);
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("controls sit in a bottom bar, panels open as sheets, and videos default to 9:16", async ({ page }) => {
+    await flySample(page);
+    const bar = page.getByRole("toolbar", { name: "Flyover controls" });
+    await expect(bar).toHaveAttribute("aria-orientation", "horizontal");
+    const box = (await bar.boundingBox())!;
+    expect(box.width).toBeGreaterThan(380);
+    expect(box.y + box.height).toBeGreaterThan(830);
+    await expect(page.getByRole("button", { name: "Video format: 9:16" })).toBeVisible();
+    await page.getByRole("button", { name: "Narration and language" }).click();
+    await expect(page.getByRole("switch", { name: "Narration" })).toBeInViewport();
+  });
+});

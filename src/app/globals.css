@@ -108,12 +108,15 @@ body {
   font-family: var(--font-body), system-ui, sans-serif;
 }
 
-/* Frosted controls over the map; they follow the theme, the map behind them doesn't. */
-.glass {
-  border: 1px solid var(--line-2);
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+/* Frosted controls over the map; they follow the theme, the map behind them doesn't. In the components
+   layer so utilities on the element (a phone's solid sheets) can override it. */
+@layer components {
+  .glass {
+    border: 1px solid var(--line-2);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
 }
 
 /* Tilt-shift: blur the top and bottom of the map, keep the middle sharp. */
@@ -354,4 +357,9 @@ body {
   height: 14px;
   background: #fff;
   border-radius: 0 0 2px 2px;
+}
+
+/* Height of the flyover's bottom bar on a phone, above the home indicator. */
+:root {
+  --bar-h: calc(60px + env(safe-area-inset-bottom, 0px));
 }
