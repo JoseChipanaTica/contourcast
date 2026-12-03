@@ -23,7 +23,7 @@ Turn a flat Strava line into a short cinematic trailer of your hike or run that 
 You need [Bun](https://bun.sh) (or Node.js 22+ with npm) and a modern desktop browser with WebGL.
 
 ```bash
-git clone https://github.com/<your-username>/contourcast.git
+git clone https://github.com/JoseChipanaTica/contourcast.git
 cd contourcast
 bun install
 bun dev
