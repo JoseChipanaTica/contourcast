@@ -30,6 +30,13 @@ that makes that moment better.
   raw track) to Claude and returns structured captions. Must degrade gracefully with no key.
 - Data flow: GPX text → `parseGpx` → `buildProfile` (20 m resample, smoothed) → `detectSegments`
   → `templateCaptions` (instant) → `/api/captions` (upgrades text in place by cue id).
+- Slow lookups upgrade in place and never block the flyover. With no water in the GPX,
+  `withOsmWater` (`src/lib/osm.ts`, Overpass bbox query) can take ~35 s on the public server; it
+  rebuilds the cues, keeps Claude text whose facts still match (`cueKey`), and asks Claude only
+  about the new cues. `Stage` re-finds its next cue by distance when the list changes.
+- Narration uses the Web Speech API (`src/lib/narration.ts` makes captions speakable). It can't
+  be captured by `MediaRecorder`, so recordings are silent. The recorder takes a `VideoFormat`
+  (16:9, 9:16, 1:1); `Stage` reframes the map to that shape while recording.
 
 ## Conventions
 

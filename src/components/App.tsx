@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { analyzeGpx, fetchAiCaptions, type AnalyzedTrack } from "@/lib/analyze";
+import { analyzeGpx, cueKey, fetchAiCaptions, withOsmWater, type AnalyzedTrack } from "@/lib/analyze";
 import type { Cue } from "@/lib/types";
 
 const Stage = dynamic(() => import("./Stage"), {
@@ -43,23 +43,41 @@ export default function App() {
 
     const abort = new AbortController();
     aiAbort.current = abort;
-    try {
-      const upgrades = await fetchAiCaptions(track, abort.signal);
-      setState((s) =>
-        s.status === "ready" && s.key === key
-          ? {
-              ...s,
-              ai: upgrades.size ? "claude" : "template",
-              cues: s.cues.map((c) => {
-                const u = upgrades.get(c.id);
-                return u ? { ...c, text: u.text, detail: u.detail || c.detail } : c;
-              }),
-            }
-          : s,
-      );
-    } catch {
-      setState((s) => (s.status === "ready" && s.key === key ? { ...s, ai: "template" } : s));
-    }
+    const update = (fn: (s: Extract<State, { status: "ready" }>) => State) =>
+      setState((s) => (s.status === "ready" && s.key === key ? fn(s) : s));
+
+    // What Claude wrote, keyed by cue id + facts so it survives the cue list being rebuilt below.
+    const written = new Map<string, { text: string; detail: string }>();
+    const applyWritten = (cues: Cue[]) =>
+      cues.map((c) => {
+        const u = written.get(cueKey(c));
+        return u ? { ...c, text: u.text, detail: u.detail || c.detail } : c;
+      });
+    const ask = async (t: AnalyzedTrack, cues: Cue[]) => {
+      const upgrades = await fetchAiCaptions(t, abort.signal, cues);
+      for (const c of cues) {
+        const u = upgrades.get(c.id);
+        if (u) written.set(cueKey(c), u);
+      }
+      return upgrades.size > 0;
+    };
+
+    const claude = ask(track, track.cues).catch(() => false);
+    claude.then((ok) => update((s) => ({ ...s, ai: ok ? "claude" : "template", cues: applyWritten(s.cues) })));
+
+    // No water in the GPX: look it up on OpenStreetMap, rebuild the cues, keep what Claude already
+    // wrote and ask it only about the new ones.
+    withOsmWater(track, abort.signal)
+      .then(async (upgraded) => {
+        if (!upgraded) return;
+        update((s) => ({ ...s, track: upgraded, cues: applyWritten(upgraded.cues) }));
+        if (!(await claude)) return;
+        const fresh = upgraded.cues.filter((c) => !written.has(cueKey(c)));
+        if (fresh.length && (await ask(upgraded, fresh).catch(() => false))) {
+          update((s) => ({ ...s, cues: applyWritten(s.cues) }));
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const loadFile = useCallback(

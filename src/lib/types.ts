@@ -15,6 +15,8 @@ export interface Waypoint {
   lat: number;
   name: string;
   kind: "water" | "other";
+  /** Where it came from: the GPX file itself, or an OpenStreetMap lookup. Defaults to the GPX. */
+  source?: "gpx" | "osm";
 }
 
 export interface ParsedGpx {

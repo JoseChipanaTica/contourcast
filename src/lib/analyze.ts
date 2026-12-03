@@ -2,9 +2,10 @@ import { cameraProbePoints, cameraRig, planCameraAltitudes, type CameraRig } fro
 import { buildCues } from "./captions";
 import { lateralSlopes, sampleElevations } from "./dem";
 import { parseGpx } from "./gpx";
+import { fetchOsmWater, osmWaterWaypoints } from "./osm";
 import { buildProfile, withElevation } from "./profile";
 import { detectSegments } from "./segments";
-import type { Cue, Profile, Segments } from "./types";
+import type { Cue, Profile, Segments, Waypoint } from "./types";
 
 export interface AnalyzedTrack {
   name: string;
@@ -15,6 +16,11 @@ export interface AnalyzedTrack {
   /** Planned camera altitude per profile sample, metres above sea level. */
   cameraAlt: number[];
   bounds: [[number, number], [number, number]];
+  /** Where the water stops came from; "osm" means the map must credit OpenStreetMap. */
+  waterSource: "gpx" | "osm" | "none";
+  /** Kept so segments can be re-detected when OpenStreetMap water arrives later. */
+  waypoints: Waypoint[];
+  lateralSlope: number[] | null;
 }
 
 /** Terrain lookups are a bonus (exposure, missing elevation); never hold the flyover hostage. */
@@ -57,13 +63,34 @@ export async function analyzeGpx(xml: string, fallbackName: string): Promise<Ana
     rig,
     cameraAlt: planCameraAltitudes(profile, rig, probeGround),
     bounds: [[minLng, minLat], [maxLng, maxLat]],
+    waterSource: segments.water.length ? "gpx" : "none",
+    waypoints: gpx.waypoints,
+    lateralSlope,
   };
 }
+
+/**
+ * For a track whose GPX has no water stops, look them up on OpenStreetMap. This can take tens of
+ * seconds when Overpass is busy, so it runs after the flyover has started, like the Claude captions.
+ * Resolves to the upgraded track, or null when the GPX already had water or OSM found none on the route.
+ */
+export async function withOsmWater(track: AnalyzedTrack, signal?: AbortSignal): Promise<AnalyzedTrack | null> {
+  if (track.waterSource !== "none") return null;
+  const sources = await fetchOsmWater(track.profile.coords, signal);
+  const waypoints = [...track.waypoints, ...osmWaterWaypoints(track.profile, sources)];
+  const segments = detectSegments(track.profile, { waypoints, lateralSlope: track.lateralSlope });
+  if (!segments.water.length) return null;
+  return { ...track, segments, cues: buildCues(track.profile, segments, track.name), waterSource: "osm", waypoints };
+}
+
+/** Identifies a caption's meaning: an upgrade only applies if the facts it was written from still match. */
+export const cueKey = (c: Cue) => `${c.id}|${JSON.stringify(c.facts)}`;
 
 /** Ask Claude to rewrite the template captions. Resolves to only the cues it improved. */
 export async function fetchAiCaptions(
   track: AnalyzedTrack,
   signal?: AbortSignal,
+  cues: Cue[] = track.cues,
 ): Promise<Map<string, { text: string; detail: string }>> {
   const res = await fetch("/api/captions", {
     method: "POST",
@@ -71,7 +98,7 @@ export async function fetchAiCaptions(
     signal,
     body: JSON.stringify({
       routeName: track.name,
-      cues: track.cues.map((c) => ({
+      cues: cues.map((c) => ({
         id: c.id,
         kind: c.kind,
         at_km: Math.round(c.at / 100) / 10,

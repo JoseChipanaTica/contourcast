@@ -8,11 +8,12 @@ import type { AnalyzedTrack } from "@/lib/analyze";
 import { flightSeconds, headingAt, lerpAngle, offset, smoothing } from "@/lib/camera";
 import { formatDistance } from "@/lib/captions";
 import { TERRARIUM_URL } from "@/lib/dem";
+import { narrationFor } from "@/lib/narration";
 import { eleAt, pointAt } from "@/lib/profile";
 import type { Cue } from "@/lib/types";
 import { CaptionCard } from "./CaptionCard";
 import { ElevationProfile, type ProfileHandle } from "./ElevationProfile";
-import { createRecorder, type Recorder } from "./recorder";
+import { createRecorder, VIDEO_FORMATS, type Recorder, type VideoFormat } from "./recorder";
 import { LIME, ROUTE_AHEAD, ROUTE_DONE } from "./theme";
 
 const EXAGGERATION = 1.35;
@@ -113,6 +114,9 @@ export default function Stage({
   const [phase, setPhaseState] = useState<Phase>("loading");
   const [playing, setPlaying] = useState(true);
   const [recording, setRecording] = useState<"idle" | "recording" | "saving">("idle");
+  const [format, setFormat] = useState<VideoFormat>("16:9");
+  /** While recording 9:16 or 1:1, the map itself takes that shape so the video isn't a blurry crop. */
+  const [framing, setFraming] = useState<VideoFormat | null>(null);
 
   const cruise = profile.total / flightSeconds(profile.total);
 
@@ -149,16 +153,62 @@ export default function Stage({
     until: 0,
     lastFrac: -1,
     leaderAt: null as { x: number; y: number } | null,
+    narrate: false,
+    /** A caption stays up (and the next one waits) while it's being read aloud. */
+    speaking: false,
+    speechId: 0,
   });
 
   useEffect(() => {
     cuesRef.current = cues;
-  }, [cues]);
+    // The list can change mid-flight (water from OpenStreetMap): re-find the next cue by distance.
+    const s = st.current;
+    if (s.phase === "fly" || s.phase === "outro" || s.phase === "done") {
+      const lead = cruise * CAPTION_LEAD_SECONDS;
+      const next = cues.findIndex((c) => c.at - lead > s.d);
+      s.nextCue = next < 0 ? cues.length : next;
+    }
+  }, [cues, cruise]);
 
   const setPhase = useCallback((p: Phase) => {
     st.current.phase = p;
     setPhaseState(p);
   }, []);
+
+  const [narrate, setNarrate] = useState(false);
+
+  const stopSpeech = useCallback(() => {
+    st.current.speaking = false;
+    st.current.speechId++;
+    if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+  }, []);
+
+  /** Reads a caption aloud with the browser's speech engine. Not captured in recordings. */
+  const speak = useCallback((cue: Cue) => {
+    if (typeof speechSynthesis === "undefined") return;
+    const s = st.current;
+    speechSynthesis.cancel();
+    const id = ++s.speechId;
+    const done = () => {
+      if (s.speechId === id) s.speaking = false;
+    };
+    const u = new SpeechSynthesisUtterance(narrationFor(cue));
+    u.lang = "en-US";
+    u.rate = 1.03;
+    u.onend = done;
+    u.onerror = done;
+    s.speaking = true;
+    speechSynthesis.speak(u);
+    // Some engines never fire `end`; don't let a caption hang on screen forever.
+    setTimeout(done, 15_000);
+  }, []);
+
+  const toggleNarration = useCallback(() => {
+    const on = !st.current.narrate;
+    st.current.narrate = on;
+    setNarrate(on);
+    if (!on) stopSpeech();
+  }, [stopSpeech]);
 
   const showCaption = useCallback((id: string | null) => {
     if (st.current.shownId === id) return;
@@ -174,8 +224,9 @@ export default function Stage({
     s.queue = [];
     s.until = 0;
     s.minUntil = 0;
+    stopSpeech();
     showCaption(null);
-  }, [cruise, showCaption]);
+  }, [cruise, showCaption, stopSpeech]);
 
   const startDive = useCallback(() => {
     const map = mapRef.current;
@@ -231,6 +282,10 @@ export default function Stage({
     if (s.phase === "done") return replay();
     s.playing = !s.playing;
     setPlaying(s.playing);
+    if (typeof speechSynthesis !== "undefined") {
+      if (s.playing) speechSynthesis.resume();
+      else speechSynthesis.pause();
+    }
   }, [replay]);
 
   // Map setup + animation loop.
@@ -317,10 +372,12 @@ export default function Stage({
         s.leaderAt = null;
         return;
       }
-      const p = m.project(pointAt(profile, cue.at));
+      const raw = m.project(pointAt(profile, cue.at));
       const b = box.getBoundingClientRect(), r = card.getBoundingClientRect();
+      const mr = m.getContainer().getBoundingClientRect();
+      const p = { x: raw.x + mr.left - b.left, y: raw.y + mr.top - b.top };
       const ax = Math.min(r.right - b.left - 28, p.x - 20), ay = r.top - b.top;
-      if (p.y > ay - 24 || p.x < 0 || p.x > b.width || p.y < 0) {
+      if (p.y > ay - 24 || p.x < mr.left - b.left || p.x > mr.right - b.left || p.y < 0) {
         g.style.display = "none";
         s.leaderAt = null;
         return;
@@ -334,7 +391,7 @@ export default function Stage({
       dot.setAttribute("cx", String(ax));
       dot.setAttribute("cy", String(ay));
       ring.setAttribute("transform", `translate(${p.x} ${p.y})`);
-      s.leaderAt = { x: p.x, y: p.y };
+      s.leaderAt = { x: raw.x, y: raw.y };
     };
 
     let raf = 0;
@@ -373,12 +430,13 @@ export default function Stage({
           while (s.nextCue < list.length && list[s.nextCue].at - lead <= s.d) s.queue.push(list[s.nextCue++]);
           if (s.queue.length > 2) s.queue.splice(0, s.queue.length - 2);
         }
-        if (s.queue.length && now >= s.minUntil && s.playing) {
+        if (s.queue.length && now >= s.minUntil && !s.speaking && s.playing) {
           const next = s.queue.shift()!;
           showCaption(next.id);
+          if (s.narrate) speak(next);
           s.minUntil = now + CAPTION_MIN_SECONDS * 1000;
           s.until = now + CAPTION_SECONDS * 1000;
-        } else if (s.shownId && now >= s.until && s.playing) {
+        } else if (s.shownId && now >= s.until && !s.speaking && s.playing) {
           showCaption(null);
         }
       }
@@ -407,6 +465,7 @@ export default function Stage({
 
     return () => {
       cancelAnimationFrame(raf);
+      if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
       recorderRef.current?.cancel();
       map.remove();
       mapRef.current = null;
@@ -434,10 +493,18 @@ export default function Stage({
   const record = useCallback(async () => {
     const map = mapRef.current;
     if (!map || recording !== "idle") return;
+    setRecording("recording");
+    if (format !== "16:9") {
+      setFraming(format);
+      // Let the container take its new shape, then size the WebGL canvas to it.
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      map.resize();
+    }
     const rec = createRecorder({
       map,
       profile,
       title: track.name,
+      format,
       getState: () => {
         const s = st.current;
         const p = map.project(pointAt(profile, s.d));
@@ -450,7 +517,6 @@ export default function Stage({
       },
     });
     recorderRef.current = rec;
-    setRecording("recording");
     rec.start();
     replay();
     const waitForDone = () =>
@@ -460,16 +526,32 @@ export default function Stage({
       });
     await waitForDone();
     setRecording("saving");
-    await rec.stopAndDownload(`${track.name.replace(/[^\w-]+/g, "-").toLowerCase()}-contourcast`);
+    const suffix = format === "16:9" ? "" : `-${format.replace(":", "x")}`;
+    await rec.stopAndDownload(`${track.name.replace(/[^\w-]+/g, "-").toLowerCase()}-contourcast${suffix}`);
     recorderRef.current = null;
+    setFraming(null);
     setRecording("idle");
-  }, [profile, recording, replay, track.name]);
+  }, [format, profile, recording, replay, track.name]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const raf = requestAnimationFrame(() => map.resize());
+    return () => cancelAnimationFrame(raf);
+  }, [framing]);
 
   return (
     <div className={`screen ${embedded ? "absolute" : "fixed"} inset-0 flex flex-col bg-ink`}>
       <div ref={stageEl} className="relative min-h-0 flex-1 overflow-hidden">
         {/* Inline style: maplibre-gl.css sets `.maplibregl-map { position: relative }`, which beats a class. */}
-        <div ref={mapEl} style={{ position: "absolute", inset: 0 }} />
+        <div
+          ref={mapEl}
+          style={
+            framing && framing !== "16:9"
+              ? { position: "absolute", top: 0, bottom: 0, left: "50%", transform: "translateX(-50%)", aspectRatio: framing.replace(":", " / "), maxWidth: "100%" }
+              : { position: "absolute", inset: 0 }
+          }
+        />
         <div className="tilt-shift pointer-events-none absolute inset-0" />
         <div className="vignette pointer-events-none absolute inset-0" />
         <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/55 to-transparent" />
@@ -502,6 +584,22 @@ export default function Stage({
               {aiStatus === "pending" ? "Claude is writing captions…" : "Captions by Claude"}
             </span>
           )}
+          {!embedded && (
+            <button
+              onClick={toggleNarration}
+              aria-pressed={narrate}
+              title="Read captions aloud with your browser's voice. Recorded videos are silent for now."
+              className={`rounded-full px-3.5 py-2 text-sm ${narrate ? "bg-lime font-semibold text-lime-ink" : "glass hover:bg-black/70"}`}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+                  {narrate ? <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /> : <path d="M16 9.5l5 5M21 9.5l-5 5" />}
+                </svg>
+                Narration
+              </span>
+            </button>
+          )}
           <button onClick={togglePlay} className="glass rounded-full px-4 py-2 text-sm font-medium hover:bg-black/70">
             {phase === "done" ? "Replay" : playing ? "Pause" : "Play"}
           </button>
@@ -511,6 +609,19 @@ export default function Stage({
             </a>
           ) : (
             <>
+              <div className="glass hidden rounded-full p-1 sm:flex" role="group" aria-label="Video format">
+                {VIDEO_FORMATS.map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => setFormat(f)}
+                    disabled={recording !== "idle"}
+                    aria-pressed={format === f}
+                    className={`rounded-full px-2.5 py-1 font-mono text-xs ${format === f ? "bg-lime text-lime-ink" : "text-white/70 hover:text-white"}`}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
               <button
                 onClick={record}
                 disabled={recording !== "idle" || phase === "loading"}
@@ -530,6 +641,12 @@ export default function Stage({
         <div className="pointer-events-none absolute bottom-6 left-4 right-4 sm:bottom-8 sm:left-8">
           {caption && <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} />}
         </div>
+
+        {track.waterSource === "osm" && (
+          <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/40 px-1.5 py-0.5 text-[10px] text-white/70">
+            Water sources © OpenStreetMap contributors
+          </div>
+        )}
 
         {phase === "loading" && (
           <div className="absolute inset-0 grid place-items-center bg-ink">

@@ -13,10 +13,11 @@ Turn a flat Strava line into a short cinematic trailer of your hike or run that 
 ## What it does
 
 - **3D flyover from a GPX file.** Drop a `.gpx` export from Strava, Garmin, Komoot or AllTrails onto the page. The camera starts with a view of the whole route, dives into real 3D terrain and follows the route like a drone, rising early to clear ridges.
-- **Finds the key moments on the route:** sustained climbs and descents, false summits (a top that dips before the climbing starts again), exposed sections with steep drop-offs beside the trail, and the gaps between water sources.
+- **Finds the key moments on the route:** sustained climbs and descents, false summits (a top that dips before the climbing starts again), exposed sections with steep drop-offs beside the trail, and the gaps between water sources. If the GPX has no water waypoints, springs, taps and lakes near the route are looked up on OpenStreetMap while the flyover is already playing.
 - **Writes trail-briefing captions.** Each key moment gets a caption that appears just before the camera gets there, and the camera slows down while you read it. Claude rewrites the captions in a trail guide's voice using only the numbers it was given.
+- **Narration.** Turn on **Narration** to have each caption read aloud by your browser's voice as the camera reaches it. (Recorded videos are silent for now.)
 - **Elevation profile synced with the camera.** Click or drag the profile to jump the camera anywhere on the route.
-- **Record a video.** One click replays the flyover and saves a 16:9 MP4 (WebM in browsers that can't record MP4), with the captions and profile included in the video.
+- **Record a video.** One click replays the flyover and saves an MP4 (WebM in browsers that can't record MP4) with the captions and profile in the frame. Pick 16:9, 9:16 for Reels and TikTok, or 1:1.
 
 ## Run it locally
 
@@ -56,6 +57,7 @@ Your GPX never leaves your browser. Only the summary stats are sent to write cap
 
 - Satellite imagery © Esri, Maxar, Earthstar Geographics, via Esri World Imagery tiles.
 - Elevation data: [Mapzen / AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
+- Water sources looked up from [OpenStreetMap](https://www.openstreetmap.org/copyright) via the Overpass API (ODbL), when the GPX has none.
 - Sample track geometry © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), regenerated with `node scripts/make-sample-gpx.mjs`.
 - Built with Next.js, MapLibre GL JS, turf.js and Claude.
 

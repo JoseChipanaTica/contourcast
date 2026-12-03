@@ -12,7 +12,11 @@ export interface Recorder {
   cancel(): void;
 }
 
-const MAX_WIDTH = 1920;
+const MAX_LONG_SIDE = 1920;
+const MAX_SQUARE = 1080;
+
+export type VideoFormat = "16:9" | "9:16" | "1:1";
+export const VIDEO_FORMATS: VideoFormat[] = ["16:9", "9:16", "1:1"];
 const FPS = 30;
 /** Chrome treats this as a hint; with variable bitrate mode it stays near it. */
 const BITRATE = 10_000_000;
@@ -26,6 +30,7 @@ export function createRecorder(opts: {
   map: MapLibreMap;
   profile: Profile;
   title: string;
+  format?: VideoFormat;
   getState: () => {
     d: number;
     caption: Cue | null;
@@ -35,11 +40,15 @@ export function createRecorder(opts: {
     leaderTo: { x: number; y: number } | null;
   };
 }): Recorder {
-  const { map, profile, title, getState } = opts;
+  const { map, profile, title, getState, format = "16:9" } = opts;
   const src = map.getCanvas();
-  // Always export 16:9, whatever shape the browser window is: social players expect it.
-  const w = Math.floor(Math.min(MAX_WIDTH, Math.max(1280, src.width)) / 2) * 2;
-  const h = Math.floor((w * 9) / 16 / 2) * 2;
+  // Fixed output shapes, whatever the window is: 16:9 for YouTube and the web, 9:16 for Reels and
+  // TikTok, 1:1 for feeds. The caller reframes the map to the same shape so nothing is upscaled.
+  const even = (n: number) => Math.floor(n / 2) * 2;
+  const [fx, fy] = format.split(":").map(Number);
+  const long = even(Math.min(MAX_LONG_SIDE, Math.max(1280, src.width, src.height)));
+  const w = fx === fy ? Math.min(long, MAX_SQUARE) : fx > fy ? long : even((long * fx) / fy);
+  const h = fx === fy ? w : fx > fy ? even((long * fy) / fx) : long;
   const out = document.createElement("canvas");
   out.width = w;
   out.height = h;
@@ -48,7 +57,7 @@ export function createRecorder(opts: {
   const font = getComputedStyle(document.body).fontFamily || "sans-serif";
   const display = css.getPropertyValue("--font-archivo").trim() || font;
   const mono = css.getPropertyValue("--font-jetbrains").trim() || "ui-monospace, monospace";
-  const u = h / 1080; // design unit: 1 at 1080p
+  const u = Math.min(w, h) / 1080; // design unit: 1 at 1080p
 
   const stripH = 150 * u;
   const stripY = h - stripH;
@@ -79,6 +88,21 @@ export function createRecorder(opts: {
   let lastCaption: string | null = null;
   let captionSince = 0;
 
+  /** Greedy word wrap with the current font. */
+  const wrap = (text: string, maxW: number): string[] => {
+    const out: string[] = [];
+    let line = "";
+    for (const word of text.split(" ")) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(next).width > maxW) {
+        out.push(line);
+        line = word;
+      } else line = next;
+    }
+    if (line) out.push(line);
+    return out;
+  };
+
   const roundRect = (x: number, y: number, rw: number, rh: number, r: number) => {
     ctx.beginPath();
     ctx.roundRect(x, y, rw, rh, r);
@@ -90,12 +114,15 @@ export function createRecorder(opts: {
     const x = 64 * u;
     const padX = 30 * u;
     ctx.save();
+    const maxText = w - 2 * x - padX * 2;
     ctx.font = `700 ${54 * u}px ${display}`;
-    const textW = ctx.measureText(cue.text).width;
+    const lines = wrap(cue.text, maxText);
+    const textW = Math.max(...lines.map((l) => ctx.measureText(l).width));
     ctx.font = `500 ${24 * u}px ${mono}`;
-    const detailW = cue.detail ? ctx.measureText(cue.detail).width : 0;
+    const details = cue.detail ? wrap(cue.detail, maxText) : [];
+    const detailW = Math.max(0, ...details.map((l) => ctx.measureText(l).width));
     const cardW = Math.min(w - 2 * x, Math.max(textW, detailW, 220 * u) + padX * 2);
-    const cardH = (cue.detail ? 172 : 128) * u;
+    const cardH = (92 + lines.length * 62 + details.length * 36) * u;
     const rise = (1 - alpha) * 16 * u;
     const top = stripY - 36 * u - cardH + rise;
     ctx.globalAlpha = alpha;
@@ -121,15 +148,18 @@ export function createRecorder(opts: {
     ctx.font = `500 ${19 * u}px ${mono}`;
     ctx.fillStyle = color;
     ctx.fillText(label.toUpperCase().split("").join(" "), x + padX + 26 * u, y);
-    y += 60 * u;
     ctx.font = `700 ${54 * u}px ${display}`;
     ctx.fillStyle = "#fff";
-    ctx.fillText(cue.text, x + padX, y);
-    if (cue.detail) {
-      y += 46 * u;
-      ctx.font = `500 ${24 * u}px ${mono}`;
-      ctx.fillStyle = "rgba(255,255,255,0.78)";
-      ctx.fillText(cue.detail, x + padX, y);
+    for (const l of lines) {
+      y += 60 * u;
+      ctx.fillText(l, x + padX, y);
+    }
+    ctx.font = `500 ${24 * u}px ${mono}`;
+    ctx.fillStyle = "rgba(255,255,255,0.78)";
+    y += 10 * u;
+    for (const l of details) {
+      y += 36 * u;
+      ctx.fillText(l, x + padX, y);
     }
     ctx.restore();
     return { x: x + cardW - 40 * u, y: top + rise };
@@ -205,7 +235,7 @@ export function createRecorder(opts: {
       const toOut = (p: { x: number; y: number }) => ({ x: ((p.x * pr - sx) * w) / sw, y: ((p.y * pr - sy) * h) / sh });
 
       // Vignette, as on screen.
-      const vg = ctx.createRadialGradient(w / 2, h * 0.55, h * 0.45, w / 2, h * 0.55, w * 0.75);
+      const vg = ctx.createRadialGradient(w / 2, h * 0.55, Math.min(w, h) * 0.45, w / 2, h * 0.55, Math.max(w, h) * 0.75);
       vg.addColorStop(0, "rgba(4,6,5,0)");
       vg.addColorStop(1, "rgba(4,6,5,0.55)");
       ctx.fillStyle = vg;
