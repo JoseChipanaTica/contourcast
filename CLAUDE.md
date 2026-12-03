@@ -70,6 +70,9 @@ that makes that moment better.
   has been read (`speaking`) or shown its minimum time, and slows to `NARRATION_SLOWDOWN` while a line plays, so
   narration stays with its place.
   Share links carry them as text notes.
+- Import (`ImportScreen.tsx`): a track file or a pasted Strava/AllTrails link (`lib/links.ts` turns it into the
+  site's own GPX download; `/api/resolve-link` follows app share links like strava.app.link), optional photos,
+  then "Fly it". Neither site lets us fetch the track for the user, so the file still comes through the browser.
 - The /fly controls live in `Rail.tsx`: a vertical icon rail on the map's right edge (playback | music,
   narration | view, captions | format, record), tooltips to the left, panels open to its left. Share and
   New track sit top-right; the caption and the caption editor leave room for the rail.

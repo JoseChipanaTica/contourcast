@@ -1,16 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
-import { ThemeToggle } from "./landing/ThemeToggle";
-import { Logo } from "./Logo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyzeGpx, analyzeProfile, analyzeTrack, cueKey, fetchAiCaptions, withOsm, type AnalyzedTrack } from "@/lib/analyze";
 import { decodeShare, encodeShare, shareFragment } from "@/lib/share";
 import { formatDistance } from "@/lib/captions";
-import { ACCEPTED_EXTENSIONS, parseTrackFile } from "@/lib/formats";
+import { parseTrackFile } from "@/lib/formats";
 import { photoTitle, placePhoto } from "@/lib/photos";
 import { eleAt } from "@/lib/profile";
+import { ImportScreen } from "./ImportScreen";
 import { isImageFile, readPhoto } from "./photos";
 import { DEFAULT_LANGUAGE, isLanguage, preferredLanguage, type LanguageCode } from "@/lib/languages";
 import type { Cue } from "@/lib/types";
@@ -137,7 +135,6 @@ export default function App() {
     [editReady, addPhotos],
   );
   const aiAbort = useRef<AbortController | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
   /** Where the flyover's camera is, for photos dropped without GPS or time; Stage fills it in. */
   const cameraAtRef = useRef<() => number>(() => 0);
   /** Rewrites the current track's captions in the new language; null when they're fixed (a shared link). */
@@ -375,25 +372,13 @@ export default function App() {
           cameraAtRef={cameraAtRef}
         />
       ) : (
-        <Landing
+        <ImportScreen
           analyzing={state.status === "analyzing"}
           error={state.status === "idle" ? state.error : undefined}
-          onPick={() => fileInput.current?.click()}
+          onFly={(track, photos) => void loadFile(track).then(() => (photos.length ? addPhotos(photos, 0) : undefined))}
           onSample={loadSample}
         />
       )}
-
-      <input
-        ref={fileInput}
-        type="file"
-        accept={[...ACCEPTED_EXTENSIONS, "application/gpx+xml", "application/vnd.google-earth.kml+xml", "application/xml", "text/xml"].join(",")}
-        className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) loadFile(file);
-          e.target.value = "";
-        }}
-      />
 
       {dragging && (
         <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-ink/80 backdrop-blur-sm">
@@ -407,73 +392,3 @@ export default function App() {
   );
 }
 
-function Landing({
-  analyzing,
-  error,
-  onPick,
-  onSample,
-}: {
-  analyzing: boolean;
-  error?: string;
-  onPick: () => void;
-  onSample: () => void;
-}) {
-  return (
-    <main className="relative flex min-h-dvh flex-col bg-ink">
-      <header className="flex items-center justify-between px-4 py-4 sm:px-8">
-        <Link href="/" className="flex items-center gap-2.5 font-display text-[17px] font-extrabold tracking-tight [font-stretch:115%]">
-          <Logo />
-          Contourcast
-        </Link>
-        <div className="flex items-center gap-4">
-          <a href="https://github.com/JoseChipanaTica/contourcast" className="text-sm text-muted hover:text-fg">
-            GitHub
-          </a>
-          <ThemeToggle />
-        </div>
-      </header>
-      <div className="flex flex-1 items-center justify-center px-4 pb-16">
-        <div className="flex w-full max-w-xl flex-col items-center text-center">
-          <h1 className="text-balance font-display text-4xl font-black uppercase leading-[0.9] tracking-tight [font-stretch:122%] [word-spacing:0.14em] sm:text-6xl">
-            Fly your <span className="text-headline-accent">GPX</span>
-          </h1>
-          <p className="mt-4 max-w-md text-muted">
-            Drop in a track. The camera dives into the terrain, flies your route and calls out the climbs, false
-            summits and water stops.
-          </p>
-
-          <button
-            onClick={onPick}
-            disabled={analyzing}
-            className="mt-9 w-full rounded-3xl border-[1.5px] border-dashed border-lime/35 bg-fg/[0.02] px-8 py-10 transition hover:border-lime/70 hover:bg-lime/[0.04] disabled:cursor-wait"
-          >
-            {analyzing ? (
-              <div className="flex flex-col items-center gap-3">
-                <div className="h-6 w-6 animate-spin rounded-full border-2 border-lime border-t-transparent" />
-                <div className="text-fg/80">Reading the terrain…</div>
-              </div>
-            ) : (
-              <>
-                <div className="font-display text-xl font-bold">Drop a track file here</div>
-                <div className="mt-1 text-sm text-muted">GPX, TCX, KML or FIT · or click to choose one</div>
-              </>
-            )}
-          </button>
-
-          {error && <div className="mt-4 text-sm text-rose">{error}</div>}
-
-          <button
-            onClick={onSample}
-            disabled={analyzing}
-            className="mt-6 rounded-full bg-lime px-6 py-3 text-sm font-semibold text-lime-ink shadow-[0_0_36px_rgb(223_242_122/0.22)] transition hover:brightness-110 disabled:opacity-60"
-          >
-            ▶ Try it with Mount Whitney
-          </button>
-          <p className="mt-10 text-xs text-faint">
-            Your track stays in your browser. Only segment stats are sent to write captions.
-          </p>
-        </div>
-      </div>
-    </main>
-  );
-}

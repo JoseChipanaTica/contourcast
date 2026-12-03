@@ -7,10 +7,13 @@ async function flySample(page: Page) {
   await expect(page.locator(".caption-in").first()).toBeVisible();
 }
 
-test("upload screen accepts every supported format", async ({ page }) => {
+test("import screen accepts every supported format and turns a Strava link into its GPX download", async ({ page }) => {
   await page.goto("/fly");
-  await expect(page.getByText("Drop a track file here")).toBeVisible();
-  await expect(page.locator("input[type=file]")).toHaveAttribute("accept", /\.tcx.*\.kml.*\.fit/);
+  await expect(page.getByRole("button", { name: /Choose a track file/ })).toBeVisible();
+  await expect(page.getByLabel("Track file")).toHaveAttribute("accept", /\.tcx.*\.kml.*\.fit/);
+  await expect(page.getByRole("button", { name: /Fly it/ })).toBeDisabled();
+  await page.getByLabel("Strava or AllTrails link").fill("Morning hike https://www.strava.com/activities/12345?share=1");
+  await expect(page.getByRole("link", { name: /Download its GPX from Strava/ })).toHaveAttribute("href", "https://www.strava.com/activities/12345/export_gpx");
 });
 
 test("flies the sample; the rail's panels and format picker work", async ({ page }) => {
@@ -79,11 +82,15 @@ test("captions can be edited, and a share link replays them", async ({ page, con
   await expect(viewer.locator('input[aria-label="Caption"][value="Lunch by the tarn"]')).toHaveCount(1);
 });
 
-test("a TCX file flies too", async ({ page }) => {
+test("a TCX file flies too, with a photo added on the import screen", async ({ page }) => {
   await page.goto("/fly");
-  await page.locator("input[type=file]").setInputFiles("e2e/fixtures/short.tcx");
+  await page.getByLabel("Track file").setInputFiles("e2e/fixtures/short.tcx");
+  await page.getByLabel("Photo files").setInputFiles("e2e/fixtures/photo-gps.jpg");
+  await page.getByRole("button", { name: "Fly it with 1 photo" }).click();
   await expect(page.getByText("Test Ridge").first()).toBeVisible();
   await expect(page.getByRole("toolbar", { name: "Flyover controls" })).toBeVisible();
+  // The photo was taken elsewhere, so it goes where the camera starts; it's still on the route.
+  await expect(page.locator(".photo-pin")).toHaveCount(1);
 });
 
 test("a photo with a GPS tag lands on the route with a pin", async ({ page }) => {
