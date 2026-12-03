@@ -63,8 +63,12 @@ that makes that moment better.
   shared links keep their captions. Template captions and the UI stay English; the caption kind label follows.
 - Photos: `lib/photos.ts` places them (GPS within 300 m of the track, else EXIF time against the track's times,
   else the camera's position); `components/photos.ts` reads EXIF with `exifr` and keeps a scaled copy as an object
-  URL (never uploaded). They're `kind: "photo"` cues kept with the notes, so never sent to Claude; `PhotoPrint`
-  shows them in the caption slot, `.photo-pin` markers mark them on the map, and recordings draw the print.
+  URL (never uploaded). They're `kind: "photo"` cues kept with the notes, so never sent to Claude or narrated;
+  `PhotoPrint` shows only the picture in its own slot (photos have their own queue, beside the captions),
+  `.photo-pin` markers mark them on the map, and recordings draw both.
+- Caption timing: nothing is dropped. The camera holds just short of the next caption/photo until the current one
+  has been read (`speaking`) or shown its minimum time, and slows to `NARRATION_SLOWDOWN` while a line plays, so
+  narration stays with its place.
   Share links carry them as text notes.
 - The /fly controls live in `Rail.tsx`: a vertical icon rail on the map's right edge (playback | music,
   narration | view, captions | format, record), tooltips to the left, panels open to its left. Share and

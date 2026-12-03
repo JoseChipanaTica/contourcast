@@ -39,6 +39,8 @@ export function createRecorder(opts: {
   getState: () => {
     d: number;
     caption: Cue | null;
+    /** The photo shown beside the captions, if any. */
+    photo: Cue | null;
     /** Head marker in map-container CSS pixels; it's a DOM marker, so it isn't in the WebGL canvas. */
     head: { x: number; y: number; rotation: number } | null;
     /** Where the caption's leader line points, in map-container CSS pixels. */
@@ -109,6 +111,8 @@ export function createRecorder(opts: {
 
   let lastCaption: string | null = null;
   let captionSince = 0;
+  let lastPhoto: string | null = null;
+  let photoSince = 0;
 
   const rgba = (hex: string, a: number) => {
     const n = parseInt(hex.slice(1), 16);
@@ -205,66 +209,46 @@ export function createRecorder(opts: {
     return img.complete && img.naturalWidth ? img : null;
   };
 
-  /** A photo moment, as on screen: the picture as a print, tilted a little. Returns its top-right corner. */
-  function drawPrint(cue: Cue, alpha: number, lang: LanguageCode): { x: number; y: number } {
-    const label = cueLabel(cue.kind, lang) ?? CUE_STYLE[cue.kind].label;
-    const x = 64 * u;
-    const pad = 16 * u;
-    const pw = Math.min(560 * u, w - 2 * x);
-    const iw = pw - 2 * pad;
-    const ih = Math.min((iw * 3) / 4, h * 0.34);
-    ctx.save();
-    ctx.font = `700 ${40 * u}px ${display}`;
-    const lines = wrap(cue.text, iw);
-    ctx.font = `500 ${21 * u}px ${mono}`;
-    const details = cue.detail ? wrap(cue.detail, iw) : [];
-    const ph = pad + ih + (52 + lines.length * 46 + details.length * 30) * u + pad;
+  /**
+   * A photo moment, as on screen: only the picture, as a print tilted a little. Bottom-right in 16:9;
+   * in the taller formats the caption takes the bottom, so it goes top-right under the stats.
+   */
+  function drawPrint(cue: Cue, alpha: number) {
+    const photo = cue.photo;
+    if (!photo) return;
+    const pad = 12 * u;
+    const wide = w > h;
+    const iw = (photo.height > photo.width ? 0.62 : 1) * (wide ? Math.min(520 * u, w * 0.34) : w * 0.5);
+    const ih = Math.min((iw * photo.height) / photo.width, h * (wide ? 0.5 : 0.34));
+    const pw = iw + 2 * pad;
+    const ph = ih + 2 * pad;
+    const x = w - 64 * u - pw;
     const rise = (1 - alpha) * 16 * u;
-    const top = stripY - 40 * u - ph + rise;
+    const top = (wide ? stripY - 40 * u - ph : 230 * u) + rise;
+    ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(x + pw / 2, top + ph / 2);
-    ctx.rotate((-2 * Math.PI) / 180);
+    ctx.rotate((2 * Math.PI) / 180);
     ctx.translate(-pw / 2, -ph / 2);
     ctx.shadowColor = "rgba(0,0,0,0.5)";
     ctx.shadowBlur = 44 * u;
     ctx.fillStyle = "#fbfaf5";
-    roundRect(0, 0, pw, ph, 10 * u);
+    roundRect(0, 0, pw, ph, 8 * u);
     ctx.fill();
     ctx.shadowBlur = 0;
-    const img = cue.photo && imageFor(cue.photo.url);
-    ctx.fillStyle = "#d9dccf";
-    roundRect(pad, pad, iw, ih, 6 * u);
-    ctx.fill();
+    const img = imageFor(photo.url);
     if (img) {
       // Cover the frame, like object-fit: cover.
       const k = Math.max(iw / img.naturalWidth, ih / img.naturalHeight);
       const sw = iw / k;
       const sh = ih / k;
       ctx.save();
-      roundRect(pad, pad, iw, ih, 6 * u);
+      roundRect(pad, pad, iw, ih, 4 * u);
       ctx.clip();
       ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, pad, pad, iw, ih);
       ctx.restore();
     }
-    let y = pad + ih + 34 * u;
-    ctx.font = `500 ${18 * u}px ${mono}`;
-    ctx.fillStyle = "#c4561f";
-    ctx.fillText(label.toUpperCase().split("").join(" "), pad + 4 * u, y);
-    ctx.font = `700 ${40 * u}px ${display}`;
-    ctx.fillStyle = "#151a13";
-    for (const l of lines) {
-      y += 46 * u;
-      ctx.fillText(l, pad + 4 * u, y);
-    }
-    ctx.font = `500 ${21 * u}px ${mono}`;
-    ctx.fillStyle = "#566050";
-    y += 4 * u;
-    for (const l of details) {
-      y += 30 * u;
-      ctx.fillText(l, pad + 4 * u, y);
-    }
     ctx.restore();
-    return { x: x + pw - 40 * u, y: top + rise };
   }
 
   const card = titleCardFacts(title, profile);
@@ -478,7 +462,7 @@ export function createRecorder(opts: {
     },
     drawFrame() {
       if (rec.state !== "recording") return;
-      const { d, caption, head, leaderTo, titleCard, tint, look, stats, start, language, photos } = getState();
+      const { d, caption, photo, head, leaderTo, titleCard, tint, look, stats, start, language, photos } = getState();
       const accent = look.accent;
       // Cover-crop the map canvas into the 16:9 frame.
       const srcAspect = src.width / src.height;
@@ -560,9 +544,16 @@ export function createRecorder(opts: {
         else if (look.marker === "spark") drawSpark(p.x, p.y);
         else drawHead(p.x, p.y, head.rotation);
       }
+      if (photo) {
+        if (photo.id !== lastPhoto) {
+          lastPhoto = photo.id;
+          photoSince = performance.now();
+        }
+        drawPrint(photo, Math.min(1, (performance.now() - photoSince) / 260));
+      } else lastPhoto = null;
       if (caption) {
         const alpha = Math.min(1, (performance.now() - captionSince) / 260);
-        const corner = caption.kind === "photo" ? drawPrint(caption, alpha, language) : drawCaption(caption, alpha, language);
+        const corner = drawCaption(caption, alpha, language);
         if (leaderTo) {
           const p = toOut(leaderTo);
           if (p.y < corner.y - 24 * u) {

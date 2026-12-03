@@ -44,8 +44,15 @@ const BACKGROUND_FPS = 30;
 const CAPTION_SLOWDOWN = 0.45;
 const CAPTION_SECONDS = 3.8;
 const CAPTION_MIN_SECONDS = 2.4;
+/** A photo is shown this long, and the camera waits at the next one until it's been up the minimum. */
+const PHOTO_SECONDS = 3.6;
+const PHOTO_MIN_SECONDS = 2.2;
 /** Captions appear this many seconds (at cruise speed) before the camera reaches the spot. */
 const CAPTION_LEAD_SECONDS = 1.2;
+/** Photos appear as the camera reaches the spot they were taken. */
+const PHOTO_LEAD_SECONDS = 0.25;
+/** While a line is read aloud the camera lingers, so the words stay with the place they're about. */
+const NARRATION_SLOWDOWN = 0.15;
 const DIVE_MS = 4500;
 const OVERVIEW_HOLD_MS = 900;
 /** Seconds to glide between camera styles. */
@@ -157,6 +164,12 @@ function blendPose(a: CameraOptions, b: CameraOptions, t: number): CameraOptions
   };
 }
 
+/** Index of the first caption (or photo) still ahead of `d`, given how far ahead it appears. */
+function firstAhead(list: Cue[], d: number, photo: boolean, lead: number): number {
+  const i = list.findIndex((c) => (c.kind === "photo") === photo && c.at - lead > d);
+  return i < 0 ? list.length : i;
+}
+
 export default function Stage({
   track,
   cues,
@@ -204,6 +217,7 @@ export default function Stage({
   const cuesRef = useRef(cues);
   const recorderRef = useRef<Recorder | null>(null);
   const [captionId, setCaptionId] = useState<string | null>(null);
+  const [photoId, setPhotoId] = useState<string | null>(null);
   const [phase, setPhaseState] = useState<Phase>("loading");
   const [playing, setPlaying] = useState(true);
   const [recording, setRecording] = useState<"idle" | "recording" | "saving">("idle");
@@ -252,11 +266,18 @@ export default function Stage({
     speed: 1,
     clock: 0,
     lastT: 0,
+    /** Next caption and next photo still ahead, as indices into the cue list. */
     nextCue: 0,
+    nextPhoto: 0,
     queue: [] as Cue[],
     shownId: null as string | null,
     minUntil: 0,
     until: 0,
+    /** Photos have their own slot and queue: they show beside a caption, never instead of one. */
+    photoQueue: [] as Cue[],
+    photoId: null as string | null,
+    photoMinUntil: 0,
+    photoUntil: 0,
     lastFrac: -1,
     leaderAt: null as { x: number; y: number } | null,
     narrate: false,
@@ -282,9 +303,8 @@ export default function Stage({
     // The list can change mid-flight (water from OpenStreetMap): re-find the next cue by distance.
     const s = st.current;
     if (s.phase === "fly" || s.phase === "outro" || s.phase === "done") {
-      const lead = cruise * CAPTION_LEAD_SECONDS;
-      const next = cues.findIndex((c) => c.at - lead > s.d);
-      s.nextCue = next < 0 ? cues.length : next;
+      s.nextCue = firstAhead(cues, s.d, false, cruise * CAPTION_LEAD_SECONDS);
+      s.nextPhoto = firstAhead(cues, s.d, true, cruise * PHOTO_LEAD_SECONDS);
     }
   }, [cues, cruise]);
 
@@ -322,11 +342,10 @@ export default function Stage({
     const { language: chosen, aiStatus: ai } = langRef.current;
     const lang = cue.lang ?? "en";
     if (lang !== chosen && ai !== "template") return null;
+    if (cue.kind === "photo") return null;
     if (cue.narration) return [cue.narration, lang];
-    // A photo says its title; the time and distance under it are for reading.
-    const shown: { text: string; detail?: string } = cue.kind === "photo" ? { text: cue.text } : cue;
     // Spelling out units ("km" → "kilometres") is English-only; other languages are read as written.
-    return [lang === "en" ? narrationFor(shown) : [shown.text, shown.detail].filter(Boolean).join(". "), lang];
+    return [lang === "en" ? narrationFor(cue) : [cue.text, cue.detail].filter(Boolean).join(". "), lang];
   }, []);
 
   /** Reads a caption's narration; the caption stays up and the next waits until it's done. */
@@ -381,17 +400,26 @@ export default function Stage({
     setCaptionId(id);
   }, []);
 
+  const showPhoto = useCallback((id: string | null) => {
+    if (st.current.photoId === id) return;
+    st.current.photoId = id;
+    setPhotoId(id);
+  }, []);
+
   const resetCaptions = useCallback((fromD: number) => {
     const s = st.current;
-    const lead = cruise * CAPTION_LEAD_SECONDS;
-    s.nextCue = cuesRef.current.findIndex((c) => c.at - lead > fromD);
-    if (s.nextCue < 0) s.nextCue = cuesRef.current.length;
+    s.nextCue = firstAhead(cuesRef.current, fromD, false, cruise * CAPTION_LEAD_SECONDS);
+    s.nextPhoto = firstAhead(cuesRef.current, fromD, true, cruise * PHOTO_LEAD_SECONDS);
     s.queue = [];
     s.until = 0;
     s.minUntil = 0;
+    s.photoQueue = [];
+    s.photoUntil = 0;
+    s.photoMinUntil = 0;
     stopSpeech();
     showCaption(null);
-  }, [cruise, showCaption, stopSpeech]);
+    showPhoto(null);
+  }, [cruise, showCaption, showPhoto, stopSpeech]);
 
   const startDive = useCallback(() => {
     const map = mapRef.current;
@@ -689,7 +717,12 @@ export default function Stage({
 
       if (s.phase === "fly" && s.playing) {
         const captionOn = now < s.until;
-        s.speed += ((captionOn ? CAPTION_SLOWDOWN : 1) - s.speed) * smoothing(dt, 0.5);
+        // The camera waits just short of the next moment until the current one has been read (or seen),
+        // so every caption and photo appears, and its narration starts, where it belongs.
+        const holdForCaption = s.queue.length > 0 && (s.speaking || now < s.minUntil);
+        const holdForPhoto = s.photoQueue.length > 0 && now < s.photoMinUntil;
+        const target = holdForCaption || holdForPhoto ? 0 : s.speaking ? NARRATION_SLOWDOWN : captionOn ? CAPTION_SLOWDOWN : 1;
+        s.speed += (target - s.speed) * smoothing(dt, 0.5);
         if (s.pace === "real" && realTotal) {
           // Replay the recorded timeline squeezed into the flight time, within limits so a lunch
           // stop doesn't freeze the camera and a fast stretch doesn't blur past.
@@ -722,9 +755,20 @@ export default function Stage({
       if (s.phase === "fly" || s.phase === "dive" || s.phase === "outro") {
         // Captions: queue as the camera approaches, hold each long enough to read.
         if (s.phase === "fly") {
-          const lead = cruise * CAPTION_LEAD_SECONDS;
-          while (s.nextCue < list.length && list[s.nextCue].at - lead <= s.d) s.queue.push(list[s.nextCue++]);
-          if (s.queue.length > 2) s.queue.splice(0, s.queue.length - 2);
+          // Captions and photos each have their own lead, so each walks the list with its own index.
+          const pull = (photo: boolean, lead: number, into: Cue[]) => {
+            let i = photo ? s.nextPhoto : s.nextCue;
+            for (; i < list.length; i++) {
+              const c = list[i];
+              if ((c.kind === "photo") !== photo) continue;
+              if (c.at - lead > s.d) break;
+              into.push(c);
+            }
+            if (photo) s.nextPhoto = i;
+            else s.nextCue = i;
+          };
+          pull(false, cruise * CAPTION_LEAD_SECONDS, s.queue);
+          pull(true, cruise * PHOTO_LEAD_SECONDS, s.photoQueue);
         }
         if (s.queue.length && now >= s.minUntil && !s.speaking && s.playing) {
           const next = s.queue.shift()!;
@@ -734,6 +778,13 @@ export default function Stage({
           s.until = now + CAPTION_SECONDS * 1000;
         } else if (s.shownId && now >= s.until && !s.speaking && s.playing) {
           showCaption(null);
+        }
+        if (s.photoQueue.length && now >= s.photoMinUntil && s.playing) {
+          showPhoto(s.photoQueue.shift()!.id);
+          s.photoMinUntil = now + PHOTO_MIN_SECONDS * 1000;
+          s.photoUntil = now + PHOTO_SECONDS * 1000;
+        } else if (s.photoId && now >= s.photoUntil && s.playing) {
+          showPhoto(null);
         }
       }
 
@@ -885,6 +936,7 @@ export default function Stage({
   }, [onShare]);
 
   const caption = captionId ? cues.find((c) => c.id === captionId) ?? null : null;
+  const photo = photoId ? cues.find((c) => c.id === photoId) ?? null : null;
 
   const record = useCallback(async () => {
     const map = mapRef.current;
@@ -908,6 +960,7 @@ export default function Stage({
         return {
           d: s.d,
           caption: s.shownId ? cuesRef.current.find((c) => c.id === s.shownId) ?? null : null,
+          photo: s.photoId ? cuesRef.current.find((c) => c.id === s.photoId) ?? null : null,
           head: { x: p.x, y: p.y, rotation: headingAt(profile, s.d) - map.getBearing() },
           leaderTo: s.leaderAt,
           titleCard: s.phase === "overview" || s.phase === "dive",
@@ -1087,12 +1140,13 @@ export default function Stage({
         )}
 
         <div className={`pointer-events-none absolute bottom-6 left-4 sm:bottom-8 sm:left-8 right-[68px] sm:right-24`}>
-          {caption &&
-            (caption.kind === "photo" ? (
-              <PhotoPrint ref={captionBox} key={caption.id + caption.text} cue={caption} speaking={speaking === caption.id} language={language} />
-            ) : (
-              <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} speaking={speaking === caption.id} language={language} />
-            ))}
+          {caption && <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} speaking={speaking === caption.id} language={language} />}
+        </div>
+
+        {/* The user's photo, on its own beside the captions: bottom-right on wide screens (clear of the rail and
+            its REC timer), under the top bar otherwise. */}
+        <div className="pointer-events-none absolute right-[64px] top-20 sm:right-24 lg:bottom-8 lg:right-44 lg:top-auto">
+          {photo && <PhotoPrint key={photo.id} cue={photo} />}
         </div>
 
         {shared && (
