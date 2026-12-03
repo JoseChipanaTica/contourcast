@@ -1,197 +1,221 @@
+import type { ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { CaptionsIcon, FilmIcon, MusicIcon, PeakIcon, ShareIcon, UploadIcon, ViewIcon, VoiceIcon } from "@/components/icons";
-import { HeroProfile } from "@/components/landing/HeroProfile";
-import { Logo } from "@/components/Logo";
+import { MusicIcon } from "@/components/icons";
+import { Hero } from "@/components/landing/Hero";
 import { SampleRedirect } from "@/components/landing/SampleRedirect";
 import { ThemeToggle } from "@/components/landing/ThemeToggle";
-import { getSampleStats } from "./sample-stats";
+import { Logo } from "@/components/Logo";
 
 const REPO = "https://github.com/JoseChipanaTica/contourcast";
 
-const fmt = (n: number, digits = 0) => n.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+const SOURCES = ["Strava", "AllTrails", "Garmin", "Komoot", "Coros", "GPX · FIT · TCX · KML"];
 
-const STEPS = [
-  ["Parse and resample", "Your GPX, TCX, KML or FIT file is read in your browser and resampled every 20 m. Elevation is smoothed so GPS jitter isn't counted as climbing."],
-  ["Find the moments", "Climbs and descents, false summits with a real dip after them, water gaps, and exposed sections measured from the terrain beside the trail."],
-  ["Write the story", "Template captions are ready instantly. Claude gets only the facts for each moment and writes the captions and a spoken line for each, voiced through AI Gateway."],
-  ["Fly", "A drone camera planned ahead from the terrain dives in, follows the route and slows down while you read each caption."],
-  ["Record", "One click replays the flyover and saves an MP4 with the captions, profile, narration and music, in 16:9, 9:16 or 1:1."],
+const FAQ = [
+  ["Is it free?", "Yes. Contourcast is free and open source. There's no account and nothing to install."],
+  [
+    "Where do I get my track?",
+    "From the app or watch you recorded with. In Strava or AllTrails, copy the activity's link and paste it here; we open its GPX download for you. Garmin, Komoot and most watches export GPX or FIT files directly.",
+  ],
+  [
+    "Do my track and photos get uploaded?",
+    "No. Your track and photos are read in your browser and stay on your device. To write the captions, only a short summary of the climbs and water stops is sent, never your track or your pictures.",
+  ],
+  ["Can I use it on my phone?", "Yes. It works in your phone's browser, with the controls at your thumb, and records vertical videos for Reels and TikTok."],
+  ["Can I change what the narrator says?", "Yes. Rewrite any caption, delete it, or add your own moments before you record."],
 ] as const;
 
-const FEATURES = [
-  { icon: <VoiceIcon />, title: "Narrated voice-over", text: "A guide's voice reads each moment as the camera reaches it, and the caption stays up until it's done." },
-  { icon: <MusicIcon />, title: "Music that climbs", text: "A score generated in your browser builds before a steep climb and ducks under every caption." },
-  { icon: <FilmIcon />, title: "Video in three shapes", text: "Record 16:9 for YouTube, 9:16 for Reels and TikTok, or 1:1 for feeds, with sound." },
-  { icon: <ShareIcon />, title: "Share a link", text: "The whole flyover, captions included, lives in the link itself. Nothing is stored on a server." },
-  { icon: <ViewIcon />, title: "Camera, light and pace", text: "Cinematic, low or high camera; the sun where and when you hiked; real pace from your timestamps." },
-  { icon: <CaptionsIcon />, title: "Your words", text: "Rewrite any caption or add your own moments before you record." },
-  { icon: <PeakIcon />, title: "Real landmarks", text: "Peaks, passes, huts and lakes from OpenStreetMap are labelled, and water stops filled in when your file has none." },
-  { icon: <UploadIcon />, title: "Any track file", text: "GPX, TCX, KML or FIT from Strava, Garmin, Komoot, AllTrails or Google Earth." },
-];
+const h2 = "mt-2.5 text-balance font-display text-[clamp(30px,4.4vw,50px)] font-extrabold leading-[1.02] tracking-[-0.025em] [font-stretch:108%]";
+const eyebrow = "font-mono text-xs uppercase tracking-[0.16em] text-muted";
+const card = "rounded-3xl border border-line-2 bg-panel";
 
-export default async function Home() {
-  const s = await getSampleStats();
-  const stats = [
-    s.climb && { v: fmt(s.climb.gain), unit: "m", label: "Climb", color: "text-ember", text: `Biggest climb: ${fmt(s.climb.km, 1)} km at ${Math.round(s.climb.avg * 100)}% average, ${Math.round(s.climb.max * 100)}% at its steepest.` },
-    s.falseSummit && { v: fmt(s.falseSummit.dip), unit: "m", label: "False summit", color: "text-amber", text: `Drop after the top at ${fmt(s.falseSummit.atKm, 1)} km, with ${fmt(s.falseSummit.remaining)} m still to climb.` },
-    s.lastWater && { v: fmt(s.lastWater.gapKm, 1), unit: "km", label: "Last water", color: "text-aqua", text: `Dry after ${s.lastWater.name.replace(/\s*\(.*\)$/, "")}. The caption tells you to fill up there.` },
-    { v: fmt(s.maxEle), unit: "m", label: "Summit", color: "text-fg", text: `High point, after +${fmt(s.gain)} m over ${fmt(s.totalKm, 1)} km.` },
-  ].filter((x): x is NonNullable<typeof x> => Boolean(x));
-
+export default function Home() {
   return (
     <div className="flex-1 overflow-x-clip">
       <SampleRedirect />
       <header className="sticky top-0 z-20 border-b border-line bg-ink/85 py-3 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1240px] items-center gap-4 px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5 font-display text-[17px] font-extrabold tracking-tight [font-stretch:115%]">
-            <Logo />
+        <div className="mx-auto flex max-w-[1160px] items-center gap-5 px-5">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5 font-display text-[18px] font-extrabold tracking-tight [font-stretch:112%]">
+            <Logo size={30} />
             Contourcast
           </Link>
-          <nav className="mx-auto hidden gap-1 rounded-full border border-line bg-pill p-1.5 backdrop-blur md:flex" aria-label="Sections">
-            {[["/fly?sample", "Demo"], ["#features", "Features"], ["#how", "How it works"], ["#open-source", "Open source"]].map(([href, label]) => (
-              <a key={href} href={href} className="rounded-full px-4 py-1.5 text-sm text-muted hover:bg-panel-2 hover:text-fg">
-                {label}
-              </a>
-            ))}
+          <nav className="ml-auto hidden gap-6 text-sm text-muted md:flex" aria-label="Sections">
+            <a href="#how" className="hover:text-fg">
+              How it works
+            </a>
+            <a href="#get" className="hover:text-fg">
+              What you get
+            </a>
+            <a href="#faq" className="hover:text-fg">
+              FAQ
+            </a>
           </nav>
           <div className="ml-auto flex items-center gap-2 md:ml-0">
             <ThemeToggle />
-            <a href={REPO} className="hidden rounded-full border border-line-2 bg-panel-2 px-4 py-2.5 text-sm font-medium hover:border-accent sm:inline-flex">
-              GitHub
-            </a>
+            <Link href="/fly" className="whitespace-nowrap rounded-full bg-lime px-4 py-2.5 text-sm font-bold text-lime-ink hover:brightness-110">
+              Make my flyover
+            </Link>
           </div>
         </div>
       </header>
 
       <main>
-        <section className="hero-sky overflow-hidden pb-10 pt-[clamp(28px,5vw,64px)]">
-          <div className="mx-auto flex max-w-[1240px] flex-col items-center gap-5 px-4 text-center sm:px-6">
-            <h1 className="text-balance font-display text-[clamp(44px,7.4vw,104px)] font-extrabold leading-[0.95] tracking-[-0.035em]">
-              Fly your <span className="text-ember">GPX.</span>
-              <br />
-              Hear every climb.
-            </h1>
-            <p className="max-w-[58ch] text-[clamp(15px,1.5vw,18px)] text-muted">
-              Drop in a track. Contourcast dives into the real terrain, flies your route like a drone, and a narrator calls
-              out the climbs, false summits and last water just before the camera gets there.
-            </p>
-            <div className="flex flex-wrap justify-center gap-2.5">
-              <Link href="/fly?sample" className="rounded-full bg-lime px-5 py-2.5 text-sm font-semibold text-lime-ink shadow-[0_0_36px_rgb(223_242_122/0.22)] hover:brightness-110">
-                Watch Mount Whitney →
-              </Link>
-              <Link href="/fly" className="rounded-full border border-line-2 bg-panel-2 px-5 py-2.5 text-sm font-medium hover:border-accent">
-                Use your own GPX
-              </Link>
-            </div>
-          </div>
-          <div className="mx-auto max-w-[1440px] px-2 sm:px-4">
-            <HeroProfile hero={s.hero} />
-          </div>
-        </section>
+        <Hero />
 
-        <section id="features" className="mx-auto max-w-[1240px] px-4 py-16 sm:px-6">
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">What it does</p>
-          <h2 className="mt-3.5 text-balance font-display text-[clamp(30px,4.4vw,52px)] font-extrabold leading-[1.02] tracking-tight [font-stretch:112%]">
-            A trailer for your hike,
-            <br />
-            not just a line on a map
-          </h2>
-          <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {FEATURES.map((f) => (
-              <li key={f.title} className="grid content-start gap-2 rounded-[18px] border border-line bg-panel p-5">
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-lime/15 text-accent" aria-hidden>
-                  {f.icon}
-                </span>
-                <b className="mt-1 font-semibold">{f.title}</b>
-                <p className="text-[13.5px] text-muted">{f.text}</p>
+        <section id="how" className="border-t border-line py-[clamp(56px,8vw,104px)]">
+          <div className="mx-auto max-w-[1160px] px-5 text-center">
+            <p className={eyebrow}>How it works</p>
+            <h2 className={h2}>Three steps. No editing.</h2>
+            <p className="mx-auto mt-3.5 max-w-[40em] text-[17px] text-muted">If you recorded it with an app or a watch, you can fly it.</p>
+            <ol className="mt-11 grid gap-4 text-left md:grid-cols-3">
+              <li className={`${card} grid content-start gap-3.5 p-6`}>
+                <Step n={1} title="Add your track">
+                  Pick the file, or paste a Strava or AllTrails link and we take you to its download.
+                </Step>
+                <ul className="flex flex-wrap gap-1.5">
+                  {SOURCES.map((s) => (
+                    <li key={s} className="rounded-full border border-line bg-panel-2 px-2.5 py-1 text-[12.5px]">
+                      {s}
+                    </li>
+                  ))}
+                </ul>
               </li>
-            ))}
-          </ul>
-        </section>
-
-        <section id="how" className="mx-auto max-w-[1240px] px-4 py-16 sm:px-6">
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">How it works · real output for the bundled sample</p>
-          <div className="mt-3.5 flex flex-wrap items-end justify-between gap-4">
-            <h2 className="text-balance font-display text-[clamp(30px,4.4vw,52px)] font-extrabold leading-[1.02] tracking-tight [font-stretch:112%]">
-              What it found on
-              <br />
-              Mount Whitney
-            </h2>
-            <p className="max-w-[60ch] text-muted">
-              Computed at build time from <code className="font-mono text-[0.9em]">public/samples/mount-whitney.gpx</code>{" "}
-              ({fmt(s.points)} GPS points, {fmt(s.samples)} samples) with the same code that runs in the app.
-            </p>
-          </div>
-
-          <div className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {stats.map((st) => (
-              <div key={st.label} className="relative min-w-0 rounded-[18px] border border-line-2 bg-panel p-5">
-                <div className="font-display text-[clamp(30px,3.6vw,44px)] font-bold leading-none tracking-tight tabular-nums [font-stretch:110%]">
-                  {st.v}
-                  <small className="ml-1 text-[0.45em] font-semibold text-muted">{st.unit}</small>
+              <li className={`${card} grid content-start gap-3.5 p-6`}>
+                <Step n={2} title="Add photos (optional)">
+                  Pick photos from the day. Each one pops up at the spot where you took it.
+                </Step>
+                <div className="flex gap-1.5">
+                  {[2, 3, 4].map((i) => (
+                    <Image key={i} src={`/media/photo-${i}.jpg`} alt="" width={52} height={52} className="h-[52px] w-[52px] rounded-[10px] object-cover" />
+                  ))}
                 </div>
-                <p className="mt-2.5 text-[13.5px] text-muted">{st.text}</p>
-                <span className={`mt-3.5 inline-block font-mono text-[10.5px] uppercase tracking-[0.14em] ${st.color}`}>{st.label}</span>
-              </div>
-            ))}
-          </div>
-
-          <ol className="mt-12 grid gap-3 md:grid-cols-5">
-            {STEPS.map(([title, text], i) => (
-              <li key={title} className="rounded-[18px] border border-line bg-panel p-5">
-                <span className="grid h-8 w-8 place-items-center rounded-full border border-line-2 font-mono text-xs text-muted">0{i + 1}</span>
-                <b className="mt-4 block font-semibold">{title}</b>
-                <p className="mt-1.5 text-[13.5px] text-muted">{text}</p>
               </li>
-            ))}
-          </ol>
+              <li className={`${card} grid content-start gap-3.5 p-6`}>
+                <Step n={3} title="Watch, then record">
+                  The flyover starts right away. Hit record to save a video for Reels, TikTok or YouTube.
+                </Step>
+                <div className="flex items-end gap-2 font-mono text-[11px] font-semibold text-muted" aria-label="Video shapes: 9:16, 1:1, 16:9">
+                  <span className="grid h-[58px] w-[34px] place-items-center rounded-lg border-[1.5px] border-lime bg-lime/10 text-fg">9:16</span>
+                  <span className="grid h-[46px] w-[46px] place-items-center rounded-lg border-[1.5px] border-line-2">1:1</span>
+                  <span className="grid h-[42px] w-[72px] place-items-center rounded-lg border-[1.5px] border-line-2">16:9</span>
+                </div>
+              </li>
+            </ol>
+          </div>
         </section>
 
-        <section id="open-source" className="mx-auto grid max-w-[1240px] items-start gap-7 px-4 py-16 sm:px-6 lg:grid-cols-[5fr_7fr]">
-          <div className="grid gap-5">
-            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted">Open source · MIT license</p>
-            <h2 className="font-display text-[clamp(30px,4.4vw,52px)] font-extrabold leading-[1.02] tracking-tight [font-stretch:112%]">
-              Run it on your machine
-            </h2>
-            <p className="max-w-[60ch] text-muted">
-              A small Next.js app. The route analysis is plain TypeScript with unit tests, the map runs on keyless tiles, and
-              Claude captions are optional: without an API key you get the built-in templates.
-            </p>
-            <div className="rounded-[18px] border border-line-2 bg-panel p-5 text-sm text-muted">
-              <b className="text-fg">Your GPX never leaves the browser.</b> Parsing, resampling and segment detection all run
-              client-side. Claude receives only a short list of facts per moment.
+        <section id="get" className="border-t border-line py-[clamp(56px,8vw,104px)]">
+          <div className="mx-auto max-w-[1160px] px-5">
+            <div className="text-center">
+              <p className={eyebrow}>What you get</p>
+              <h2 className={h2}>A trailer for your hike, not just a line on a map</h2>
             </div>
-            <a href={REPO} className="justify-self-start rounded-full bg-lime px-5 py-2.5 text-sm font-semibold text-lime-ink hover:brightness-110">
-              View on GitHub →
-            </a>
+            <div className="mt-11 grid gap-4 md:grid-cols-2">
+              <Shot src="/media/narrator.jpg" alt="A caption on the flyover: Water: Outpost Camp stream" title="A guide's voice tells the story">
+                The climbs, the false summit, the last water. It speaks as the camera gets there, in English, Spanish, French, German, Italian,
+                Portuguese, Japanese or Chinese.
+              </Shot>
+              <Shot src="/media/photo-moment.jpg" alt="A photo appearing in the flyover where it was taken" title="Your photos, where you took them">
+                Every picture appears at its spot on the trail, in the flyover and in the video.
+              </Shot>
+              <div className={`${card} p-6`}>
+                <span className="mb-3 grid h-11 w-11 place-items-center rounded-full bg-lime/15 text-accent" aria-hidden>
+                  <MusicIcon />
+                </span>
+                <h3 className="font-display text-[21px] font-extrabold">Music that climbs with you</h3>
+                <p className="mt-1.5 text-[15px] text-muted">A soundtrack made for your route: it builds on the steep parts and goes quiet when the narrator speaks.</p>
+              </div>
+              <div className={`${card} p-6`}>
+                <span className="mb-3 grid h-11 w-11 place-items-center rounded-full bg-lime/15 text-accent" aria-hidden>
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                    <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+                    <path d="M10.5 18.5h3" />
+                  </svg>
+                </span>
+                <h3 className="font-display text-[21px] font-extrabold">Made for your phone</h3>
+                <p className="mt-1.5 text-[15px] text-muted">Works in your phone&apos;s browser, no app to install. Videos come out vertical for Reels and TikTok.</p>
+              </div>
+            </div>
           </div>
-          <div className="screen min-w-0 overflow-hidden rounded-[18px] border border-line-2 bg-[#070907]">
-            <div className="border-b border-line px-3.5 py-2.5 font-mono text-xs text-muted">terminal</div>
-            <pre className="overflow-x-auto px-4 py-4 font-mono text-[13px] leading-7 text-[#d9e2cf]">
-              <span className="text-lime">$ </span>git clone {REPO}.git{"\n"}
-              <span className="text-lime">$ </span>cd contourcast && bun install{"\n"}
-              <span className="text-lime">$ </span>cp .env.example .env.local <span className="text-faint"># optional: Claude captions</span>{"\n"}
-              <span className="text-lime">$ </span>bun dev{"\n"}
-              <span className="text-faint">  → http://localhost:3000/fly?sample</span>
-            </pre>
+        </section>
+
+        <section id="faq" className="border-t border-line py-[clamp(56px,8vw,104px)]">
+          <div className="mx-auto max-w-[1160px] px-5">
+            <div className="text-center">
+              <p className={eyebrow}>Questions</p>
+              <h2 className={h2}>Good to know</h2>
+            </div>
+            <div className="mx-auto mt-10 grid max-w-[760px] gap-2.5">
+              {FAQ.map(([q, a], i) => (
+                <details key={q} open={i === 0} className="group rounded-[18px] border border-line-2 bg-panel px-5">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-4 text-[17px] font-semibold [&::-webkit-details-marker]:hidden">
+                    {q}
+                    <span className="text-[22px] leading-none text-accent group-open:hidden" aria-hidden>
+                      +
+                    </span>
+                    <span className="hidden text-[22px] leading-none text-accent group-open:inline" aria-hidden>
+                      –
+                    </span>
+                  </summary>
+                  <p className="pb-[18px] text-muted">{a}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="border-t border-line py-[clamp(56px,8vw,104px)] text-center">
+          <div className="mx-auto max-w-[1160px] px-5">
+            <h2 className={`${h2} mx-auto max-w-[16em]`}>Your last hike deserves more than a line on a map.</h2>
+            <div className="mt-7 flex flex-wrap justify-center gap-3">
+              <Link href="/fly" className="rounded-full bg-lime px-6 py-3.5 text-base font-bold text-lime-ink shadow-[0_0_40px_rgb(223_242_122/0.25)] hover:brightness-110">
+                Make my flyover →
+              </Link>
+              <Link href="/fly?sample" className="rounded-full border border-line-2 bg-panel-2 px-6 py-3.5 text-base font-bold hover:border-accent">
+                Try it with Mount Whitney
+              </Link>
+            </div>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-line py-9 text-[12.5px] text-faint">
-        <div className="mx-auto grid max-w-[1240px] gap-2 px-4 sm:px-6">
+      <footer className="border-t border-line py-9 text-[13.5px] text-faint">
+        <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-x-7 gap-y-3 px-5">
           <p>
-            MIT © 2026 Jose Chipana ·{" "}
+            <b className="font-semibold text-fg">Contourcast</b> · open source, MIT ·{" "}
             <a href={REPO} className="underline underline-offset-2 hover:text-fg">
               GitHub
+            </a>{" "}
+            ·{" "}
+            <a href={`${REPO}#run-it-locally`} className="underline underline-offset-2 hover:text-fg">
+              Run it yourself
             </a>
           </p>
-          <p>
-            Imagery © Esri, Maxar, Earthstar Geographics. Terrain: Mapzen / AWS Terrain Tiles. Sample track © OpenStreetMap
-            contributors (ODbL).
-          </p>
+          <p>Imagery © Esri, Maxar, Earthstar Geographics · Terrain: Mapzen / AWS · Sample track © OpenStreetMap contributors (ODbL)</p>
         </div>
       </footer>
+    </div>
+  );
+}
+
+function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <>
+      <span className="grid h-9 w-9 place-items-center rounded-full bg-lime font-display font-extrabold text-lime-ink">{n}</span>
+      <h3 className="font-display text-[22px] font-extrabold tracking-tight">{title}</h3>
+      <p className="text-[15px] text-muted">{children}</p>
+    </>
+  );
+}
+
+function Shot({ src, alt, title, children }: { src: string; alt: string; title: string; children: ReactNode }) {
+  return (
+    <div className={`${card} overflow-hidden`}>
+      <Image src={src} alt={alt} width={1280} height={720} sizes="(min-width: 768px) 560px, 100vw" className="aspect-[16/10] w-full object-cover" />
+      <div className="p-6">
+        <h3 className="font-display text-[21px] font-extrabold">{title}</h3>
+        <p className="mt-1.5 text-[15px] text-muted">{children}</p>
+      </div>
     </div>
   );
 }

@@ -14,7 +14,7 @@ that makes that moment better.
 - `bun test` — unit tests (analysis core in `src/lib/**/*.test.ts`)
 - `bun run test:e2e` — Playwright browser tests in `e2e/*.e2e.ts` (needs `bun run build`; CI runs them)
 - The sample (`/fly?sample`) flies with `public/samples/mount-whitney.captions.json` (Claude captions +
-  narration written once, no Claude call per visitor); the landing hero quotes it too. Regenerate it after
+  narration written once, no Claude call per visitor). Regenerate it after
   changing the analysis or the caption prompt.
 - `bun run lint` / `bun run typecheck` — lint and typecheck (`next typegen` first, so it works on a clean clone)
 - `bun run build` — production build
@@ -23,10 +23,10 @@ that makes that moment better.
 
 - `src/lib/` — pure, framework-free TypeScript. GPX parsing, resampling, segment detection,
   template captions, camera math. No DOM/MapLibre imports here so `bun test` can run it.
-- Routes: `/` is the landing page (server component; sample stats and the hero's elevation line computed
-  at build time in `src/app/sample-stats.ts`), `/fly` is the app. Old `/?sample` links redirect client-side.
-- The landing hero (`landing/HeroProfile.tsx`) is the sample's elevation profile placed in percentages
-  with CSS animations only — no map and no client JS. "Watch Mount Whitney" opens `/fly?sample`.
+- Routes: `/` is the landing page, `/fly` is the app. Old `/?sample` links redirect client-side.
+- The landing page is for hikers, not developers: one sentence, the result playing on a phone
+  (`landing/Hero.tsx`, `public/media/flyover-reel.mp4`, a 9:16 recording from the app, muted until asked),
+  three steps, what you get, an FAQ. Re-record the reel and stills in `public/media/` when the look changes.
 - `src/components/` — client components. `Stage.tsx` owns the MapLibre map and the animation
   loop; it is loaded with `next/dynamic({ ssr: false })` from a client component.
 - Theme: tokens in `globals.css`, dark-first with a light mode, on the landing page and /fly alike

@@ -288,55 +288,6 @@ body {
   .head-marker--spark::before { animation: none; }
 }
 
-/* Landing hero: the sample's elevation line draws itself in, then the stops and captions pop. */
-.hero-sky {
-  background:
-    radial-gradient(70% 55% at 50% 82%, rgb(255 107 44 / 0.1), transparent 70%),
-    linear-gradient(var(--ink), color-mix(in srgb, var(--ink) 90%, #4f7a64) 62%, var(--ink));
-}
-.hero-draw {
-  clip-path: inset(0 100% 0 0);
-  animation: hero-draw 2.4s cubic-bezier(0.6, 0.05, 0.2, 1) 0.2s forwards;
-}
-.hero-fade {
-  opacity: 0;
-  animation: hero-fade 1.2s ease 1.6s forwards;
-}
-.hero-pop {
-  opacity: 0;
-  animation: hero-fade 0.5s ease forwards;
-}
-.hero-dot {
-  opacity: 0;
-  animation: hero-fly 14s linear 2.6s infinite;
-}
-.hero-graph .voice-bars i {
-  background: var(--ember);
-}
-@keyframes hero-draw {
-  to { clip-path: inset(0 0 0 0); }
-}
-@keyframes hero-fade {
-  to { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hero-draw { animation: none; clip-path: none; }
-  .hero-fade,
-  .hero-pop { animation: none; opacity: 1; }
-  .hero-dot { display: none; }
-}
-/* Centred over its moment; on a phone it leans left so it clears the summit label. */
-.hero-callout {
-  width: 250px;
-  left: clamp(8px, calc(var(--x) - 125px), calc(100% - 258px));
-}
-@media (max-width: 639px) {
-  .hero-callout {
-    width: 210px;
-    left: clamp(8px, calc(var(--x) - 180px), calc(100% - 218px));
-  }
-}
-
 /* The user's photos on the route: a round thumbnail on a short white stem. */
 .photo-pin {
   display: grid;
