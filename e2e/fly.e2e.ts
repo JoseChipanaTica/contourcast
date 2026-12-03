@@ -144,3 +144,20 @@ test.describe("shared to the installed app (Android share target)", () => {
     await expect(page.getByRole("link", { name: /Download its GPX from Strava/ })).toHaveAttribute("href", "https://www.strava.com/activities/777/export_gpx");
   });
 });
+
+test("Strava: connect, pick an activity, and it flies with its photo, built-in captions and no share link", async ({ page }) => {
+  const captionCalls: string[] = [];
+  page.on("request", (r) => r.url().includes("/api/captions") && captionCalls.push(r.url()));
+  await page.goto("/fly");
+  // The stand-in Strava (e2e/strava-mock.ts) approves straight away and sends us back.
+  await page.getByRole("link", { name: "Connect with Strava" }).click();
+  const list = page.getByRole("list", { name: "Your Strava activities" });
+  await expect(list).toBeVisible();
+  await expect(list.getByText("Treadmill")).toHaveCount(0);
+  await list.getByRole("button", { name: /Portal Ridge Hike/ }).click();
+  await expect(page.getByRole("toolbar", { name: "Flyover controls" })).toBeVisible();
+  await expect(page.getByText("Portal Ridge Hike").first()).toBeVisible();
+  await expect(page.locator(".photo-pin")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /Share/ })).toHaveCount(0);
+  expect(captionCalls).toEqual([]);
+});

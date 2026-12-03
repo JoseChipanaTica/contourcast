@@ -45,6 +45,8 @@ cp .env.example .env.local
 # then put your key from https://console.anthropic.com/ in .env.local
 ```
 
+**Connect with Strava (optional).** Create an API app at [strava.com/settings/api](https://www.strava.com/settings/api), set its Authorization Callback Domain to your site (or `localhost`), and put `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` in `.env.local`. A new Strava app can connect only one athlete (you) until Strava reviews it, so request more capacity before opening it to others. Strava's API agreement allows showing an athlete's data only to them and bars using it in AI, so Strava tracks get the built-in captions and can't be shared as links. Without the keys the button doesn't show; Strava and AllTrails tracks can still be imported by pasting a link, which leads to each site's own GPX download.
+
 Other commands: `bun test` (unit tests for the route analysis), `bun run lint`, `bun run build`.
 
 Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).

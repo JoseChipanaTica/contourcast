@@ -6,12 +6,13 @@ import { analyzeGpx, analyzeProfile, analyzeTrack, cueKey, fetchAiCaptions, with
 import { decodeShare, encodeShare, shareFragment } from "@/lib/share";
 import { formatDistance } from "@/lib/captions";
 import { parseTrackFile } from "@/lib/formats";
-import { photoTitle, placePhoto } from "@/lib/photos";
+import { photoTitle, placePhoto, type PhotoMeta } from "@/lib/photos";
+import type { StravaPhoto } from "@/lib/strava";
 import { eleAt } from "@/lib/profile";
 import { ImportScreen } from "./ImportScreen";
 import { isImageFile, readPhoto } from "./photos";
 import { DEFAULT_LANGUAGE, isLanguage, preferredLanguage, type LanguageCode } from "@/lib/languages";
-import type { Cue } from "@/lib/types";
+import type { Cue, ParsedGpx } from "@/lib/types";
 
 const Stage = dynamic(() => import("./Stage"), {
   ssr: false,
@@ -57,6 +58,8 @@ type State =
       overrides: Record<string, { text: string; detail?: string; lang: LanguageCode } | null>;
       /** Captions the user added; never sent to Claude. */
       notes: Cue[];
+      /** From Strava: no Claude captions and no share link (Strava's API agreement). */
+      strava?: boolean;
     };
 
 type Ready = Extract<State, { status: "ready" }>;
@@ -84,8 +87,17 @@ export default function App() {
    * The user's photos, placed by GPS or time; any that can't be placed go where the camera is (`at`).
    * They're kept with the notes: shown, edited and removed the same way, and never sent to Claude.
    */
-  const addPhotos = useCallback(async (files: File[], at: number) => {
-    const read = (await Promise.all(files.filter(isImageFile).map(readPhoto))).filter((p) => p !== null);
+  const addPhotos = useCallback(async (files: File[], at: number, known: PhotoMeta[] = []) => {
+    const read = (
+      await Promise.all(
+        files.map(async (f, i) => {
+          if (!isImageFile(f)) return null;
+          const p = await readPhoto(f);
+          // EXIF first; what the source told us (Strava's location and time) fills the gaps.
+          return p && { ...p, meta: { position: p.meta.position ?? known[i]?.position, time: p.meta.time ?? known[i]?.time } };
+        }),
+      )
+    ).filter((p) => p !== null);
     if (!read.length) return;
     const stamp = Date.now();
     const lang = languageRef.current;
@@ -147,22 +159,32 @@ export default function App() {
    * are already written); errors become a message on the upload screen.
    */
   const load = useCallback(
-    async (read: () => Promise<{ track: AnalyzedTrack; sharedCues?: Cue[]; fixed?: boolean }>, filename: string) => {
+    async (
+      read: () => Promise<{
+        track: AnalyzedTrack;
+        sharedCues?: Cue[];
+        fixed?: boolean;
+        /** Strava data: built-in captions only (no Claude) and no share link, per Strava's API agreement. */
+        strava?: boolean;
+      }>,
+      filename: string,
+    ) => {
       aiAbort.current?.abort();
       relanguage.current = null;
       setState({ status: "analyzing", name: filename });
       let track: AnalyzedTrack;
       let sharedCues: Cue[] | undefined;
       let fixed = false;
+      let strava = false;
       try {
-        ({ track, sharedCues, fixed = false } = await read());
+        ({ track, sharedCues, fixed = false, strava = false } = await read());
       } catch (e) {
         setState({ status: "idle", error: (e as Error).message });
         return;
       }
       const key = Date.now();
       // Captions that come with the track are shown as they are: no Claude call.
-      setState({ status: "ready", track, cues: sharedCues ?? track.cues, ai: sharedCues ? "template" : "pending", key, overrides: {}, notes: [] });
+      setState({ status: "ready", track, cues: sharedCues ?? track.cues, ai: sharedCues || strava ? "template" : "pending", key, overrides: {}, notes: [], strava });
 
       const abort = new AbortController();
       aiAbort.current = abort;
@@ -204,7 +226,7 @@ export default function App() {
         const ok = remember(t.cues, answer);
         update((s) => ({ ...s, ai: ok ? "claude" : "template", cues: applyWritten(s.track.cues) }));
       };
-      if (!fixed) relanguage.current = rewrite;
+      if (!fixed && !strava) relanguage.current = rewrite;
 
       if (sharedCues) {
         // Landmarks still come from OpenStreetMap; the captions stay as they came.
@@ -218,9 +240,11 @@ export default function App() {
         return;
       }
 
-      const claude = ask(track, track.cues)
-        .then((u) => remember(track.cues, u))
-        .catch(() => false);
+      const claude = strava
+        ? Promise.resolve(false)
+        : ask(track, track.cues)
+            .then((u) => remember(track.cues, u))
+            .catch(() => false);
       claude.then((ok) => update((s) => ({ ...s, ai: ok ? "claude" : "template", cues: applyWritten(s.cues) })));
 
       // No water in the GPX: look it up on OpenStreetMap, rebuild the cues, keep what Claude already
@@ -272,8 +296,34 @@ export default function App() {
     [load],
   );
 
-  /** What a share brought to the import screen when it can't fly straight away (photos only, or a link). */
-  const [prefill, setPrefill] = useState<{ key: number; link?: string; photos?: File[] }>({ key: 0 });
+  /** What a share brought to the import screen when it can't fly straight away (photos only, or a link),
+   *  or how the trip to Strava's sign-in went. */
+  const [prefill, setPrefill] = useState<{ key: number; link?: string; photos?: File[]; strava?: string }>({ key: 0 });
+
+  /** A Strava activity: its GPS track and times, then its photos placed by Strava's location and time. */
+  const loadStrava = useCallback(
+    async (id: number, name: string) => {
+      let photos: StravaPhoto[] = [];
+      await load(async () => {
+        const res = await fetch(`/api/strava/activity?id=${id}`);
+        const body = (await res.json().catch(() => ({}))) as { track?: ParsedGpx; photos?: StravaPhoto[]; error?: string };
+        if (!res.ok || !body.track) throw new Error(res.status === 401 ? "Strava needs you to connect again." : (body.error ?? "Couldn't read that activity from Strava."));
+        photos = body.photos ?? [];
+        return { track: await analyzeTrack(body.track, name), strava: true };
+      }, name);
+      if (!photos.length) return;
+      // Through our own route: a picture straight from Strava's servers would block the video recorder.
+      const files = await Promise.all(
+        photos.map(async (p, i) => {
+          const res = await fetch(`/api/strava/photo?url=${encodeURIComponent(p.url)}`).catch(() => null);
+          return res?.ok ? new File([await res.blob()], `strava-${i + 1}.jpg`, { type: res.headers.get("content-type") ?? "image/jpeg" }) : null;
+        }),
+      );
+      const got = photos.flatMap((p, i) => (files[i] ? [{ file: files[i]!, meta: { position: p.position, time: p.time } }] : []));
+      if (got.length) await addPhotos(got.map((g) => g.file), 0, got.map((g) => g.meta));
+    },
+    [load, addPhotos],
+  );
 
   const openShare = useCallback(
     async (link: string | undefined, hasFiles: boolean) => {
@@ -371,6 +421,12 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     // Shared to the installed app (Android): the service worker kept the files on the device; a shared
     // link (what the Strava and AllTrails apps share) comes in the URL.
+    // Back from Strava's sign-in page.
+    if (params.has("strava")) {
+      window.history.replaceState(null, "", "/fly");
+      const t = setTimeout(() => setPrefill({ key: Date.now(), strava: params.get("strava") ?? undefined }), 0);
+      return () => clearTimeout(t);
+    }
     if (params.has("shared") || params.has("link")) {
       window.history.replaceState(null, "", "/fly");
       const t = setTimeout(() => void openShare(params.get("link") ?? undefined, params.has("shared")), 0);
@@ -411,7 +467,7 @@ export default function App() {
             setState({ status: "idle" });
           }}
           edits={edits}
-          onShare={share}
+          onShare={state.strava ? undefined : share}
           language={language}
           onLanguage={chooseLanguage}
           cameraAtRef={cameraAtRef}
@@ -421,6 +477,8 @@ export default function App() {
           key={prefill.key}
           initialLink={prefill.link}
           initialPhotos={prefill.photos}
+          stravaReturn={prefill.strava}
+          onStrava={loadStrava}
           analyzing={state.status === "analyzing"}
           error={state.status === "idle" ? state.error : undefined}
           onFly={(track, photos) => void loadFile(track).then(() => (photos.length ? addPhotos(photos, 0) : undefined))}

@@ -7,6 +7,7 @@ import { parseTrackLink, type TrackLink } from "@/lib/links";
 import { CameraIcon, UploadIcon } from "./icons";
 import { ThemeToggle } from "./landing/ThemeToggle";
 import { Logo } from "./Logo";
+import { StravaPicker } from "./StravaPicker";
 import { isImageFile } from "./photos";
 
 const TRACK_ACCEPT = [...ACCEPTED_EXTENSIONS, "application/gpx+xml", "application/vnd.google-earth.kml+xml", "application/xml", "text/xml"].join(",");
@@ -25,7 +26,12 @@ export function ImportScreen({
   onSample,
   initialLink,
   initialPhotos,
+  stravaReturn,
+  onStrava,
 }: {
+  /** How the trip to Strava's sign-in went ("connected", "denied", "failed"), when coming back from it. */
+  stravaReturn?: string;
+  onStrava: (id: number, name: string) => void;
   /** Brought by a share to the installed app. */
   initialLink?: string;
   initialPhotos?: File[];
@@ -115,6 +121,8 @@ export function ImportScreen({
             </h1>
             <p className="mx-auto mt-3 max-w-sm text-sm text-muted">Add a track and, if you like, your photos from the day. The camera flies it and calls out every climb.</p>
           </div>
+
+          <StravaPicker returned={stravaReturn} disabled={analyzing} onPick={onStrava} />
 
           {/* The track: a file, or a link that leads to the file. */}
           <section className="grid gap-3 rounded-3xl border border-line bg-panel p-4" aria-label="Track">

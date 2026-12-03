@@ -73,6 +73,11 @@ that makes that moment better.
 - Import (`ImportScreen.tsx`): a track file or a pasted Strava/AllTrails link (`lib/links.ts` turns it into the
   site's own GPX download; `/api/resolve-link` follows app share links like strava.app.link), optional photos,
   then "Fly it". Neither site lets us fetch the track for the user, so the file still comes through the browser.
+- Strava (option A): `api/strava/*` routes do OAuth and keep the tokens in an AES-GCM-sealed HttpOnly cookie
+  (`session.ts`, no database); `lib/strava.ts` turns streams into a `ParsedGpx`, photos come through the
+  `/api/strava/photo` proxy so the recorder canvas isn't tainted. Strava tracks load with `strava: true`: no
+  Claude and no share link (Strava's API agreement). Routes that read env call `connection()` or Next
+  prerenders them. Browser tests run against `e2e/strava-mock.ts` via `STRAVA_BASE_URL`.
 - Installable (`app/manifest.ts`). On Android the installed app is a share target: `public/sw.js` takes the POST to
   `/fly/share`, keeps files in the `cc-share` cache (never uploaded) and redirects to `/fly?shared=N` or `?link=…`;
   `App.openShare` flies a shared track or prefills the import screen. The SW registers in production only.
