@@ -1,8 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { clientIp, createRateLimiter, isSameOrigin } from "./guard";
 
 const MODEL = "claude-opus-5-5";
+
+/** A track needs one call, plus one more if water arrives from OpenStreetMap; this leaves room for several tracks. */
+const allow = createRateLimiter({ limit: 12, windowMs: 10 * 60_000 });
 
 const RequestSchema = z.object({
   routeName: z.string().max(120).optional(),
@@ -38,6 +42,7 @@ Voice: an experienced trail guide giving a pre-trip briefing. Punchy, concrete, 
 Rules:
 - "text" is the headline, at most 42 characters. "detail" is one supporting line, at most 64 characters.
 - Use only the numbers and names given in each cue's facts. You may round them, but never invent landmarks, water sources, hazards, or place names that are not in the facts.
+- Don't add directions (left, right, north, uphill side), times, weather or trail conditions: the facts don't include them.
 - Metric units. No emoji. No hashtags.
 - Keep each cue's meaning: a false-summit cue still warns about the false summit, a water cue still tells people about water.
 - Vary the wording across cues so the flyover doesn't sound repetitive; the draft captions are a factual baseline, not a template to copy.
@@ -45,6 +50,9 @@ Rules:
 - Return one caption for every cue id you were given.`;
 
 export async function POST(request: Request) {
+  // The app falls back to its template captions on any non-2xx, so refusing is always safe.
+  if (!isSameOrigin(request)) return Response.json({ error: "Forbidden" }, { status: 403 });
+  if (!allow(clientIp(request))) return Response.json({ error: "Too many requests" }, { status: 429 });
   const parsed = RequestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return Response.json({ error: "Invalid request" }, { status: 400 });
