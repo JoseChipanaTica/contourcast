@@ -19,6 +19,6 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun test
       - run: bun run lint
-      - run: bunx tsc --noEmit
+      - run: bun run typecheck
       # No ANTHROPIC_API_KEY here: the build must work without it (template captions).
       - run: bun run build

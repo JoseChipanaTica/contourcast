@@ -12,7 +12,7 @@ that makes that moment better.
 
 - `bun dev` — dev server on :3000
 - `bun test` — unit tests (analysis core in `src/lib/**/*.test.ts`)
-- `bun run lint` / `bunx tsc --noEmit` — lint and typecheck
+- `bun run lint` / `bun run typecheck` — lint and typecheck (`next typegen` first, so it works on a clean clone)
 - `bun run build` — production build
 
 ## Architecture

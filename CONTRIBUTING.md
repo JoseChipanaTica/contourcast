@@ -21,7 +21,7 @@ and everything else works the same.
 ```bash
 bun test                       # analysis core
 bun run lint
-bunx tsc --noEmit
+bun run typecheck              # generates Next.js route types, then tsc
 bun run build
 ```
 
