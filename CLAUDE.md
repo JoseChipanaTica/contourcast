@@ -34,6 +34,12 @@ that makes that moment better.
   `withOsmWater` (`src/lib/osm.ts`, Overpass bbox query) can take ~35 s on the public server; it
   rebuilds the cues, keeps Claude text whose facts still match (`cueKey`), and asks Claude only
   about the new cues. `Stage` re-finds its next cue by distance when the list changes.
+- Phase 3 pure modules: `effort.ts` (Tobler moving time, Naismith, effort-km, difficulty, real elapsed
+  time from GPX timestamps), `sun.ts` (NOAA sun position), `light.ts` (sun → sky/tint/hillshade look),
+  camera styles in `camera.ts` (`AnalyzedTrack.cameras` holds a rig + altitude plan per style).
+  One Overpass query (`fetchOsm`) returns water and named places; `withOsm` upgrades the track.
+- User caption edits live in `App` as overrides + notes on top of the generated cues, so Claude or
+  OSM upgrades never overwrite them; notes (`kind: "note"`) are never sent to Claude.
 - Narration uses the Web Speech API (`src/lib/narration.ts` makes captions speakable). It can't
   be captured by `MediaRecorder`, so recordings are silent. The recorder takes a `VideoFormat`
   (16:9, 9:16, 1:1); `Stage` reframes the map to that shape while recording.

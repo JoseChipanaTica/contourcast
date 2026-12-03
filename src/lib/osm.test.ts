@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { osmWaterWaypoints, overpassWaterQuery, parseOverpassWater } from "./osm";
+import { osmPlaces, osmWaterWaypoints, overpassQuery, parseOverpass } from "./osm";
 import { buildProfile } from "./profile";
 import { detectSegments } from "./segments";
 import { syntheticTrack } from "./test-utils";
@@ -12,7 +12,7 @@ const at = (d: number, eastM = 0): LngLat => [7 + eastM / (111_320 * Math.cos((4
 
 describe("overpass query", () => {
   test("asks for springs, taps and lakes in the route's padded bounding box (south,west,north,east)", () => {
-    const q = overpassWaterQuery([[7.1, 45.2], [7.2, 45.3]], 0);
+    const q = overpassQuery([[7.1, 45.2], [7.2, 45.3]], 0);
     expect(q).toContain('node["natural"="spring"](45.20000,7.10000,45.30000,7.20000);');
     expect(q).toContain('node["amenity"="drinking_water"]');
     expect(q).toContain('way["natural"="water"]["water"!~"reservoir|wastewater|basin"]');
@@ -20,7 +20,7 @@ describe("overpass query", () => {
   });
 
   test("pads the box by roughly the requested distance", () => {
-    const q = overpassWaterQuery([[7, 45], [7, 45.1]], 300);
+    const q = overpassQuery([[7, 45], [7, 45.1]], 300);
     const [south, west] = q.match(/\(([\d.]+),([\d.]+),/)!.slice(1).map(Number);
     expect((45 - south) * 111_195).toBeCloseTo(300, -1);
     expect((7 - west) * 111_320 * Math.cos((45.05 * Math.PI) / 180)).toBeCloseTo(300, -1);
@@ -29,7 +29,7 @@ describe("overpass query", () => {
 
 describe("parsing", () => {
   test("names unnamed sources by type and skips private or non-drinkable ones", () => {
-    const sources = parseOverpassWater({
+    const { water } = parseOverpass({
       elements: [
         { type: "node", lat: 45.01, lon: 7, tags: { natural: "spring" } },
         { type: "node", lat: 45.02, lon: 7, tags: { amenity: "drinking_water", name: "Fontaine du col" } },
@@ -38,13 +38,46 @@ describe("parsing", () => {
         { type: "way", geometry: [{ lat: 45.05, lon: 7.001 }, { lat: 45.05, lon: 7.01 }], tags: { natural: "water" } },
       ],
     });
-    expect(sources.map((s) => s.name)).toEqual(["Spring", "Fontaine du col", "Lake"]);
-    expect(sources[2].points).toHaveLength(2);
+    expect(water.map((s) => s.name)).toEqual(["Spring", "Fontaine du col", "Lake"]);
+    expect(water[2].points).toHaveLength(2);
+  });
+
+  test("named peaks, passes and huts are landmarks; a named lake is both water and a landmark", () => {
+    const { water, places } = parseOverpass({
+      elements: [
+        { type: "node", lat: 45.01, lon: 7, tags: { natural: "peak", name: "Pic Blanc", ele: "3120" } },
+        { type: "node", lat: 45.02, lon: 7, tags: { mountain_pass: "yes", name: "Col Noir" } },
+        { type: "node", lat: 45.03, lon: 7, tags: { tourism: "alpine_hut", name: "Refuge" } },
+        { type: "way", geometry: [{ lat: 45.05, lon: 7.001 }], tags: { natural: "water", name: "Lac Vert" } },
+      ],
+    });
+    expect(places.map((p) => [p.name, p.kind, p.ele])).toEqual([
+      ["Pic Blanc", "peak", 3120],
+      ["Col Noir", "pass", undefined],
+      ["Refuge", "hut", undefined],
+      ["Lac Vert", "lake", undefined],
+    ]);
+    expect(water.map((w) => w.name)).toEqual(["Lac Vert"]);
   });
 
   test("copes with an empty or odd response", () => {
-    expect(parseOverpassWater({})).toEqual([]);
-    expect(parseOverpassWater({ elements: [{ type: "relation", tags: { natural: "water" } }] })).toEqual([]);
+    expect(parseOverpass({})).toEqual({ water: [], places: [] });
+    expect(parseOverpass({ elements: [{ type: "relation", tags: { natural: "water" } }] })).toEqual({ water: [], places: [] });
+  });
+});
+
+describe("places", () => {
+  test("keeps landmarks near the route, in order along it, dropping far ones and duplicate names", () => {
+    const places = osmPlaces(profile, [
+      { name: "Col Est", kind: "pass", points: [at(7000, 100)] },
+      { name: "Pic Loin", kind: "peak", points: [at(5000, 650)] },
+      { name: "Pic Trop Loin", kind: "peak", points: [at(5000, 1500)] },
+      { name: "Refuge Ouest", kind: "hut", points: [at(2000, -400)] },
+      { name: "Col Est", kind: "pass", points: [at(7100, 250)] },
+    ]);
+    expect(places.map((p) => p.name)).toEqual(["Pic Loin", "Col Est"]);
+    expect(places[1].at).toBeCloseTo(7000, -2);
+    expect(places[1].offset).toBeLessThan(150);
   });
 });
 

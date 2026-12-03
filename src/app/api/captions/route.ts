@@ -43,6 +43,8 @@ Rules:
 - "text" is the headline, at most 42 characters. "detail" is one supporting line, at most 64 characters.
 - Use only the numbers and names given in each cue's facts. You may round them, but never invent landmarks, water sources, hazards, or place names that are not in the facts.
 - Don't add directions (left, right, north, uphill side), times, weather or trail conditions: the facts don't include them.
+- Landmark facts mean exactly this: peak_name is the summit itself; top_place_name is a landmark near the top of that climb; nearby_place is a landmark near that moment, not the moment itself ("near Trail Crest", not "Trail Crest is the false summit"). Don't attach a landmark name to a different moment.
+- moving_time_min is an estimate of walking time without breaks; say "about" when you use it.
 - Metric units. No emoji. No hashtags.
 - Keep each cue's meaning: a false-summit cue still warns about the false summit, a water cue still tells people about water.
 - Vary the wording across cues so the flyover doesn't sound repetitive; the draft captions are a factual baseline, not a template to copy.

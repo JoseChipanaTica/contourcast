@@ -1,17 +1,23 @@
 "use client";
 
-import type { ExpressionSpecification, StyleSpecification } from "@maplibre/maplibre-gl-style-spec";
+import type { ExpressionSpecification, SkySpecification, StyleSpecification } from "@maplibre/maplibre-gl-style-spec";
 import { getVersion, LngLat, Map as MapLibreMap, Marker, setWorkerUrl, type CameraOptions } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AnalyzedTrack } from "@/lib/analyze";
-import { flightSeconds, headingAt, lerpAngle, offset, smoothing } from "@/lib/camera";
+import { flightSeconds, headingAt, lerpAngle, offset, smoothing, type CameraStyle } from "@/lib/camera";
+import { distanceAtElapsed, elapsedHoursAt, formatHours, movingHours, seriesAt } from "@/lib/effort";
+import { lightName, lookFor, PRESET_SUN, type LightMode, type Look } from "@/lib/light";
+import { sunPosition } from "@/lib/sun";
 import { formatDistance } from "@/lib/captions";
 import { TERRARIUM_URL } from "@/lib/dem";
 import { narrationFor } from "@/lib/narration";
 import { eleAt, pointAt } from "@/lib/profile";
 import type { Cue } from "@/lib/types";
 import { CaptionCard } from "./CaptionCard";
+import { CaptionEditor, type CaptionEdits } from "./CaptionEditor";
+import { TitleCard } from "./TitleCard";
+import { ViewControls, type Pace } from "./ViewControls";
 import { ElevationProfile, type ProfileHandle } from "./ElevationProfile";
 import { createRecorder, VIDEO_FORMATS, type Recorder, type VideoFormat } from "./recorder";
 import { LIME, ROUTE_AHEAD, ROUTE_DONE } from "./theme";
@@ -27,10 +33,27 @@ const CAPTION_MIN_SECONDS = 2.4;
 const CAPTION_LEAD_SECONDS = 1.2;
 const DIVE_MS = 4500;
 const OVERVIEW_HOLD_MS = 900;
+/** Seconds to glide between camera styles. */
+const STYLE_BLEND_S = 1.2;
+/** In real-pace mode the camera may not go slower or faster than this share of cruise speed. */
+const REAL_PACE_MIN = 0.3;
+const REAL_PACE_MAX = 3;
+/** How often "Auto" light follows the sun along the GPX timeline. */
+const LIGHT_UPDATE_MS = 500;
 
 setWorkerUrl(`/vendor/maplibre-gl-worker.mjs?v=${getVersion()}`);
 
 type Phase = "loading" | "overview" | "dive" | "fly" | "outro" | "done";
+
+const SKY: SkySpecification = {
+  "sky-color": "#0b120e",
+  "horizon-color": "#7d8c74",
+  "fog-color": "#2a332b",
+  "sky-horizon-blend": 0.55,
+  "horizon-fog-blend": 0.6,
+  "fog-ground-blend": 0.7,
+  "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 12, 0.2],
+};
 
 const STYLE: StyleSpecification = {
   version: 8,
@@ -67,15 +90,7 @@ const STYLE: StyleSpecification = {
     },
   ],
   terrain: { source: "terrain", exaggeration: EXAGGERATION },
-  sky: {
-    "sky-color": "#0b120e",
-    "horizon-color": "#7d8c74",
-    "fog-color": "#2a332b",
-    "sky-horizon-blend": 0.55,
-    "horizon-fog-blend": 0.6,
-    "fog-ground-blend": 0.7,
-    "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 12, 0.2],
-  },
+  sky: SKY,
 };
 
 /** Solid `color` up to the camera's progress, transparent after it (the dashed layer shows through). */
@@ -84,12 +99,27 @@ function doneGradient(frac: number, color: string): ExpressionSpecification {
   return ["interpolate", ["linear"], ["line-progress"], 0, color, t, color, t + 0.001, "rgba(0,0,0,0)", 1, "rgba(0,0,0,0)"];
 }
 
+/** Camera halfway (t) between two poses, for gliding between camera styles. */
+function blendPose(a: CameraOptions, b: CameraOptions, t: number): CameraOptions {
+  const e = t * t * (3 - 2 * t);
+  const lerp = (x = 0, y = 0) => x + (y - x) * e;
+  const ca = LngLat.convert(a.center!), cb = LngLat.convert(b.center!);
+  return {
+    center: [lerp(ca.lng, cb.lng), lerp(ca.lat, cb.lat)],
+    zoom: lerp(a.zoom, b.zoom),
+    pitch: lerp(a.pitch, b.pitch),
+    bearing: lerpAngle(a.bearing ?? 0, b.bearing ?? 0, e),
+    ...(a.elevation != null && b.elevation != null ? { elevation: lerp(a.elevation, b.elevation) } : {}),
+  };
+}
+
 export default function Stage({
   track,
   cues,
   aiStatus,
   onNewTrack,
   embedded = false,
+  edits,
 }: {
   track: AnalyzedTrack;
   cues: Cue[];
@@ -97,6 +127,8 @@ export default function Stage({
   onNewTrack?: () => void;
   /** Inside the landing page: fills its parent, loops, no recording and no keyboard shortcuts. */
   embedded?: boolean;
+  /** Caption editing callbacks; without them there's no editor. */
+  edits?: CaptionEdits;
 }) {
   const { profile } = track;
   const mapEl = useRef<HTMLDivElement>(null);
@@ -104,6 +136,9 @@ export default function Stage({
   const profileRef = useRef<ProfileHandle>(null);
   const hudDist = useRef<HTMLSpanElement>(null);
   const hudEle = useRef<HTMLSpanElement>(null);
+  const hudTime = useRef<HTMLSpanElement>(null);
+  const tint = useRef<HTMLDivElement>(null);
+  const placeMarkers = useRef<Marker[]>([]);
   const stageEl = useRef<HTMLDivElement>(null);
   const captionBox = useRef<HTMLDivElement>(null);
   const leader = useRef<SVGGElement>(null);
@@ -117,13 +152,20 @@ export default function Stage({
   const [format, setFormat] = useState<VideoFormat>("16:9");
   /** While recording 9:16 or 1:1, the map itself takes that shape so the video isn't a blurry crop. */
   const [framing, setFraming] = useState<VideoFormat | null>(null);
+  const [camera, setCamera] = useState<CameraStyle>("cinematic");
+  const [light, setLight] = useState<LightMode>("auto");
+  const [lightNote, setLightNote] = useState("");
+  const [pace, setPace] = useState<Pace>("steady");
+  const [editing, setEditing] = useState(false);
+  const moving = useMemo(() => movingHours(profile), [profile]);
+  const realTotal = elapsedHoursAt(profile, profile.total);
 
   const cruise = profile.total / flightSeconds(profile.total);
 
   /** Drone pose for a point on the route: behind and above, looking just ahead of the hiker. */
   const droneView = useCallback(
-    (map: MapLibreMap, d: number, bearing: number): CameraOptions => {
-      const { rig, cameraAlt } = track;
+    (map: MapLibreMap, d: number, bearing: number, style: CameraStyle): CameraOptions => {
+      const { rig, alt: cameraAlt } = track.cameras[style];
       const ahead = Math.min(profile.total, d + rig.ahead);
       const target = pointAt(profile, ahead);
       const cam = offset(target, rig.back, bearing + 180);
@@ -157,6 +199,16 @@ export default function Stage({
     /** A caption stays up (and the next one waits) while it's being read aloud. */
     speaking: false,
     speechId: 0,
+    style: "cinematic" as CameraStyle,
+    prevStyle: "cinematic" as CameraStyle,
+    /** 0→1 while gliding from prevStyle to style. */
+    blend: 1,
+    pace: "steady" as Pace,
+    /** Real elapsed hours at the camera, in real-pace mode. */
+    tReal: 0,
+    light: "auto" as LightMode,
+    lightAt: 0,
+    look: null as Look | null,
   });
 
   useEffect(() => {
@@ -235,6 +287,7 @@ export default function Stage({
     s.d = 0;
     s.lastFrac = -1;
     s.bearing = headingAt(profile, 0);
+    s.tReal = 0;
     resetCaptions(-Infinity);
     // The route briefing plays over the dive.
     if (cuesRef.current[0]?.kind === "start") {
@@ -243,11 +296,70 @@ export default function Stage({
     }
     setPhase("dive");
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-    map.flyTo({ ...droneView(map, 0, s.bearing), duration: DIVE_MS, curve: 1.5, essential: true });
+    map.flyTo({ ...droneView(map, 0, s.bearing, s.style), duration: DIVE_MS, curve: 1.5, essential: true });
     map.once("moveend", () => {
       if (st.current.phase === "dive") setPhase("fly");
     });
   }, [profile, droneView, resetCaptions, setPhase]);
+
+  /** Sky, imagery tint and hillshade for the chosen light; "auto" follows the GPX time at distance d. */
+  const applyLight = useCallback(
+    (map: MapLibreMap, d: number) => {
+      const s = st.current;
+      let sun: { elevation: number; azimuth: number } = PRESET_SUN.midday;
+      let note = "Midday light. This GPX has no timestamps.";
+      if (s.light !== "auto") {
+        sun = PRESET_SUN[s.light];
+        note = "Fixed light for the whole flyover.";
+      } else if (profile.time) {
+        const [lng, lat] = pointAt(profile, d);
+        sun = sunPosition(seriesAt(profile, profile.time, d), lat, lng);
+        note = `${lightName(sun.elevation)} · the sun where and when you were, from the GPX time.`;
+      }
+      const look = lookFor(sun);
+      s.look = look;
+      setLightNote((n) => (n === note ? n : note));
+      if (!map.getLayer("imagery")) return;
+      map.setSky({ ...SKY, "sky-color": look.sky, "horizon-color": look.horizon, "fog-color": look.fog });
+      map.setPaintProperty("imagery", "raster-brightness-max", look.brightness);
+      map.setPaintProperty("imagery", "raster-saturation", look.saturation);
+      map.setPaintProperty("hillshade", "hillshade-illumination-direction", look.shadeFrom);
+      map.setPaintProperty("hillshade", "hillshade-illumination-anchor", "map");
+      if (tint.current) {
+        tint.current.style.background = look.tint;
+        tint.current.style.opacity = String(look.tintOpacity);
+      }
+    },
+    [profile],
+  );
+
+  const chooseLight = useCallback(
+    (mode: LightMode) => {
+      st.current.light = mode;
+      setLight(mode);
+      if (mapRef.current) applyLight(mapRef.current, st.current.d);
+    },
+    [applyLight],
+  );
+
+  const chooseCamera = useCallback((style: CameraStyle) => {
+    const s = st.current;
+    if (style === s.style) return;
+    s.prevStyle = s.style;
+    s.style = style;
+    s.blend = 0;
+    setCamera(style);
+  }, []);
+
+  const choosePace = useCallback(
+    (p: Pace) => {
+      const s = st.current;
+      s.pace = p;
+      s.tReal = elapsedHoursAt(profile, s.d) ?? 0;
+      setPace(p);
+    },
+    [profile],
+  );
 
   const replay = useCallback(() => {
     const map = mapRef.current;
@@ -267,6 +379,7 @@ export default function Stage({
       map.stop();
       s.d = Math.min(profile.total - 1, Math.max(0, d));
       s.bearing = headingAt(profile, s.d);
+      s.tReal = elapsedHoursAt(profile, s.d) ?? 0;
       s.lastFrac = -1;
       resetCaptions(s.d);
       if (s.phase !== "fly") {
@@ -351,6 +464,7 @@ export default function Stage({
         .addTo(map);
       headRef.current = { marker, arrow: el.firstElementChild as HTMLElement };
 
+      applyLight(map, 0);
       setPhase("overview");
       let started = false;
       const go = () => {
@@ -405,12 +519,27 @@ export default function Stage({
       if (s.phase === "fly" && s.playing) {
         const captionOn = now < s.until;
         s.speed += ((captionOn ? CAPTION_SLOWDOWN : 1) - s.speed) * smoothing(dt, 0.5);
-        s.d = Math.min(profile.total, s.d + cruise * s.speed * dt);
+        if (s.pace === "real" && realTotal) {
+          // Replay the recorded timeline squeezed into the flight time, within limits so a lunch
+          // stop doesn't freeze the camera and a fast stretch doesn't blur past.
+          s.tReal += (realTotal / flightSeconds(profile.total)) * s.speed * dt;
+          const want = distanceAtElapsed(profile, s.tReal) - s.d;
+          const lo = REAL_PACE_MIN * cruise * s.speed * dt, hi = REAL_PACE_MAX * cruise * s.speed * dt;
+          const step = Math.min(hi, Math.max(lo, want));
+          s.d = Math.min(profile.total, s.d + step);
+          if (step !== want) s.tReal = elapsedHoursAt(profile, s.d) ?? s.tReal;
+        } else {
+          s.d = Math.min(profile.total, s.d + cruise * s.speed * dt);
+        }
         s.clock += dt;
 
         const sway = Math.sin(s.clock * 0.22) * SWAY_DEG;
         s.bearing = lerpAngle(s.bearing, headingAt(profile, s.d) + sway, smoothing(dt, 0.9));
-        map.jumpTo(droneView(map, s.d, s.bearing));
+        const pose = droneView(map, s.d, s.bearing, s.style);
+        if (s.blend < 1) {
+          s.blend = Math.min(1, s.blend + dt / STYLE_BLEND_S);
+          map.jumpTo(blendPose(droneView(map, s.d, s.bearing, s.prevStyle), pose, s.blend));
+        } else map.jumpTo(pose);
 
         if (s.d >= profile.total) {
           setPhase("outro");
@@ -459,6 +588,14 @@ export default function Stage({
       profileRef.current?.setProgress(s.d);
       if (hudDist.current) hudDist.current.textContent = `${formatDistance(s.d)} / ${formatDistance(profile.total)}`;
       if (hudEle.current) hudEle.current.textContent = `${Math.round(eleAt(profile, s.d)).toLocaleString()} m`;
+      if (hudTime.current) {
+        const real = s.pace === "real" ? elapsedHoursAt(profile, s.d) : null;
+        hudTime.current.textContent = real != null ? `${formatHours(real)} in` : `≈ ${formatHours(seriesAt(profile, moving, s.d))} in`;
+      }
+      if (s.light === "auto" && profile.time && now - s.lightAt > LIGHT_UPDATE_MS) {
+        s.lightAt = now;
+        applyLight(map, s.d);
+      }
       recorderRef.current?.drawFrame();
     };
     raf = requestAnimationFrame(frame);
@@ -488,6 +625,31 @@ export default function Stage({
     return () => window.removeEventListener("keydown", onKey);
   }, [embedded, togglePlay, replay]);
 
+  // Named landmarks from OpenStreetMap: they arrive after the flyover starts, so (re)place them when they do.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const add = () => {
+      placeMarkers.current.forEach((m) => m.remove());
+      placeMarkers.current = track.places.map((pl) => {
+        const el = document.createElement("div");
+        el.className = "place-marker";
+        el.dataset.kind = pl.kind;
+        const label = document.createElement("span");
+        label.textContent = pl.ele && pl.kind === "peak" ? `${pl.name} · ${Math.round(pl.ele).toLocaleString()} m` : pl.name;
+        el.append(document.createElement("i"), label);
+        return new Marker({ element: el, anchor: "left", offset: [-10, 0] }).setLngLat([pl.lng, pl.lat]).addTo(map);
+      });
+    };
+    // `loaded()` stays false while tiles stream in during the flight; the style is what matters.
+    if (map.isStyleLoaded()) add();
+    else map.once("load", add);
+    return () => {
+      placeMarkers.current.forEach((m) => m.remove());
+      placeMarkers.current = [];
+    };
+  }, [track.places]);
+
   const caption = captionId ? cues.find((c) => c.id === captionId) ?? null : null;
 
   const record = useCallback(async () => {
@@ -513,6 +675,8 @@ export default function Stage({
           caption: s.shownId ? cuesRef.current.find((c) => c.id === s.shownId) ?? null : null,
           head: { x: p.x, y: p.y, rotation: headingAt(profile, s.d) - map.getBearing() },
           leaderTo: s.leaderAt,
+          titleCard: s.phase === "overview" || s.phase === "dive",
+          tint: s.look && s.look.tintOpacity > 0 ? { color: s.look.tint, opacity: s.look.tintOpacity } : null,
         };
       },
     });
@@ -552,6 +716,7 @@ export default function Stage({
               : { position: "absolute", inset: 0 }
           }
         />
+        <div ref={tint} className="pointer-events-none absolute inset-0 opacity-0 mix-blend-soft-light transition-[background-color,opacity] duration-700" />
         <div className="tilt-shift pointer-events-none absolute inset-0" />
         <div className="vignette pointer-events-none absolute inset-0" />
         <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/55 to-transparent" />
@@ -575,6 +740,7 @@ export default function Stage({
           <div className="mt-1 flex gap-3 font-mono text-xs text-white/80 sm:text-sm">
             <span ref={hudDist} />
             <span ref={hudEle} className="text-lime" />
+            {!embedded && <span ref={hudTime} className="text-white/70" />}
           </div>
         </div>
 
@@ -583,6 +749,23 @@ export default function Stage({
             <span className="glass hidden rounded-full px-3 py-1.5 text-xs text-white/70 sm:inline">
               {aiStatus === "pending" ? "Claude is writing captions…" : "Captions by Claude"}
             </span>
+          )}
+          {!embedded && (
+            <ViewControls
+              camera={camera}
+              onCamera={chooseCamera}
+              light={light}
+              onLight={chooseLight}
+              lightNote={lightNote}
+              pace={pace}
+              onPace={choosePace}
+              hasTimes={Boolean(profile.time)}
+            />
+          )}
+          {edits && (
+            <button onClick={() => setEditing((e) => !e)} aria-pressed={editing} className={`rounded-full px-4 py-2 text-sm ${editing ? "bg-lime font-semibold text-lime-ink" : "glass hover:bg-black/70"}`}>
+              Edit captions
+            </button>
           )}
           {!embedded && (
             <button
@@ -638,9 +821,19 @@ export default function Stage({
           )}
         </div>
 
+        {(phase === "overview" || phase === "dive") && (
+          <div className="pointer-events-none absolute inset-x-0 top-[18%] flex justify-center px-4">
+            <TitleCard name={track.name} profile={profile} />
+          </div>
+        )}
+
         <div className="pointer-events-none absolute bottom-6 left-4 right-4 sm:bottom-8 sm:left-8">
           {caption && <CaptionCard ref={captionBox} key={caption.id + caption.text} cue={caption} />}
         </div>
+
+        {editing && edits && (
+          <CaptionEditor cues={cues} getPosition={() => st.current.d} onClose={() => setEditing(false)} {...edits} />
+        )}
 
         {track.waterSource === "osm" && (
           <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/40 px-1.5 py-0.5 text-[10px] text-white/70">

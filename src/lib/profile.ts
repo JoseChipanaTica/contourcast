@@ -85,6 +85,9 @@ export function buildProfile(points: TrackPoint[]): Profile {
   const dist: number[] = [];
   const coords: LngLat[] = [];
   const rawEle: number[] = [];
+  // Timestamps only when every point has one; a partly-timed track can't be replayed in real time.
+  const timed = pts.every((p) => p.time != null);
+  const time: number[] = [];
   let j = 0;
   for (let i = 0; i < n; i++) {
     const d = i === n - 1 ? total : i * step;
@@ -97,14 +100,15 @@ export function buildProfile(points: TrackPoint[]): Profile {
       pts[j].lat + t * (pts[j + 1].lat - pts[j].lat),
     ]);
     rawEle.push(srcEle[j] + t * (srcEle[j + 1] - srcEle[j]));
+    if (timed) time.push(pts[j].time! + t * (pts[j + 1].time! - pts[j].time!));
   }
 
-  return withElevation({ dist, coords, step, total, ele: rawEle }, filled !== null);
+  return withElevation({ dist, coords, step, total, ele: rawEle, ...(timed ? { time } : {}) }, filled !== null);
 }
 
 /** Re-smooth and re-measure a profile after its elevation changes (e.g. filled from a DEM). */
 export function withElevation(
-  base: Pick<Profile, "dist" | "coords" | "step" | "total"> & { ele: number[] },
+  base: Pick<Profile, "dist" | "coords" | "step" | "total" | "time"> & { ele: number[] },
   hasElevation: boolean,
 ): Profile {
   const radius = Math.round(SMOOTH_RADIUS_M / base.step);

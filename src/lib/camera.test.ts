@@ -70,3 +70,12 @@ describe("drone camera plan", () => {
     expect(lng).toBeGreaterThan(7.012);
   });
 });
+
+test("camera styles: low sits closer and lower than cinematic, high further and higher", () => {
+  const [low, cin, high] = (["low", "cinematic", "high"] as const).map((s) => cameraRig(17_000, s));
+  expect(low.back).toBeLessThan(cin.back);
+  expect(low.above).toBeLessThan(cin.above);
+  expect(high.back).toBeGreaterThan(cin.back);
+  expect(high.above).toBeGreaterThan(cin.above);
+  expect(cameraRig(17_000)).toEqual(cin);
+});

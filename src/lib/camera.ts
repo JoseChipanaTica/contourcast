@@ -35,9 +35,19 @@ export interface CameraRig {
   clearance: number;
 }
 
-export function cameraRig(totalM: number): CameraRig {
+export type CameraStyle = "cinematic" | "low" | "high";
+
+/** How each style scales the cinematic drone rig: a low chase just behind the hiker, or a high orbit. */
+export const CAMERA_STYLES: Record<CameraStyle, { label: string } & CameraRig> = {
+  cinematic: { label: "Cinematic", back: 1, above: 1, ahead: 1, clearance: 1 },
+  low: { label: "Low", back: 0.4, above: 0.32, ahead: 0.7, clearance: 0.45 },
+  high: { label: "High", back: 1.7, above: 2.6, ahead: 1.2, clearance: 1.5 },
+};
+
+export function cameraRig(totalM: number, style: CameraStyle = "cinematic"): CameraRig {
   const s = Math.sqrt(Math.min(6, Math.max(0.5, totalM / 17_000)));
-  return { back: 1100 * s, above: 620 * s, ahead: 260 * s, clearance: 260 * s };
+  const k = CAMERA_STYLES[style];
+  return { back: 1100 * s * k.back, above: 620 * s * k.above, ahead: 260 * s * k.ahead, clearance: 260 * s * k.clearance };
 }
 
 /** Ground points the camera passes over for each sample: [under camera, halfway to target]. */

@@ -11,7 +11,8 @@ import { writeFileSync, mkdirSync } from "node:fs";
 
 const OUT = "public/samples/mount-whitney.gpx";
 const PORTAL = { lat: 36.5869, lon: -118.2401 };
-const START_TIME = Date.parse("2026-07-18T04:30:00Z");
+// 04:30 PDT (UTC−7): an alpine start.
+const START_TIME = Date.parse("2026-07-18T11:30:00Z");
 const MIN_SPACING_M = 4; // larger values cut corners off the switchbacks
 const DEM_ZOOM = 14;
 

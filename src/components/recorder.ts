@@ -3,6 +3,7 @@ import { formatDistance } from "@/lib/captions";
 import { eleAt } from "@/lib/profile";
 import type { Cue, Profile } from "@/lib/types";
 import { CUE_STYLE, INK, LIME } from "./theme";
+import { RATING_COLOR, titleCardFacts } from "./TitleCard";
 
 export interface Recorder {
   start(): void;
@@ -38,6 +39,10 @@ export function createRecorder(opts: {
     head: { x: number; y: number; rotation: number } | null;
     /** Where the caption's leader line points, in map-container CSS pixels. */
     leaderTo: { x: number; y: number } | null;
+    /** Show the opening title card (during the overview and the dive). */
+    titleCard: boolean;
+    /** Light tint over the imagery, as on screen. */
+    tint: { color: string; opacity: number } | null;
   };
 }): Recorder {
   const { map, profile, title, getState, format = "16:9" } = opts;
@@ -165,6 +170,72 @@ export function createRecorder(opts: {
     return { x: x + cardW - 40 * u, y: top + rise };
   }
 
+  const card = titleCardFacts(title, profile);
+  let cardSince = 0;
+
+  /** The opening card, centred, as on screen. */
+  function drawTitleCard(alpha: number) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const pad = 40 * u;
+    const maxW = Math.min(w - 96 * u, 1000 * u);
+    ctx.font = `900 ${68 * u}px ${display}`;
+    const name = card.name.toUpperCase();
+    const nameLines = wrap(name, maxW - pad * 2);
+    ctx.font = `500 ${22 * u}px ${mono}`;
+    const chips = [card.rating, ...card.chips];
+    const chipW = chips.map((c) => ctx.measureText(c).width + 24 * u);
+    // Lay chips out in rows.
+    const rows: number[][] = [[]];
+    let rowW = 0;
+    chipW.forEach((cw, i) => {
+      if (rowW + cw > maxW - pad * 2 && rows.at(-1)!.length) {
+        rows.push([]);
+        rowW = 0;
+      }
+      rows.at(-1)!.push(i);
+      rowW += cw + 10 * u;
+    });
+    const cardW = maxW;
+    const cardH = pad * 2 + 30 * u + nameLines.length * 70 * u + 24 * u + rows.length * 46 * u;
+    const x = (w - cardW) / 2, y = h * 0.16;
+    ctx.shadowColor = "rgba(0,0,0,0.45)";
+    ctx.shadowBlur = 50 * u;
+    ctx.fillStyle = "rgba(10,13,11,0.72)";
+    roundRect(x, y, cardW, cardH, 36 * u);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(237,241,230,0.14)";
+    ctx.lineWidth = 1.5 * u;
+    ctx.stroke();
+    let cy = y + pad + 18 * u;
+    ctx.fillStyle = LIME;
+    ctx.font = `500 ${18 * u}px ${mono}`;
+    ctx.fillText("C O N T O U R C A S T", x + pad, cy);
+    ctx.fillStyle = "#fff";
+    ctx.font = `900 ${68 * u}px ${display}`;
+    for (const l of nameLines) {
+      cy += 70 * u;
+      ctx.fillText(l, x + pad, cy);
+    }
+    cy += 30 * u;
+    ctx.font = `500 ${22 * u}px ${mono}`;
+    for (const row of rows) {
+      let cx = x + pad;
+      for (const i of row) {
+        const first = i === 0;
+        ctx.fillStyle = first ? RATING_COLOR[card.rating] : "rgba(255,255,255,0.08)";
+        roundRect(cx, cy, chipW[i], 36 * u, 8 * u);
+        ctx.fill();
+        ctx.fillStyle = first ? "#1d0c03" : "rgba(255,255,255,0.85)";
+        ctx.fillText(chips[i], cx + 12 * u, cy + 25 * u);
+        cx += chipW[i] + 10 * u;
+      }
+      cy += 46 * u;
+    }
+    ctx.restore();
+  }
+
   function drawRing(px: number, py: number) {
     ctx.fillStyle = "rgba(18,22,18,0.5)";
     ctx.beginPath();
@@ -218,7 +289,7 @@ export function createRecorder(opts: {
     },
     drawFrame() {
       if (rec.state !== "recording") return;
-      const { d, caption, head, leaderTo } = getState();
+      const { d, caption, head, leaderTo, titleCard, tint } = getState();
       // Cover-crop the map canvas into the 16:9 frame.
       const srcAspect = src.width / src.height;
       let sx = 0, sy = 0, sw = src.width, sh = src.height;
@@ -233,6 +304,15 @@ export function createRecorder(opts: {
       // Map-container CSS px → output px.
       const pr = src.width / (src.clientWidth || src.width);
       const toOut = (p: { x: number; y: number }) => ({ x: ((p.x * pr - sx) * w) / sw, y: ((p.y * pr - sy) * h) / sh });
+
+      if (tint) {
+        ctx.save();
+        ctx.globalCompositeOperation = "soft-light";
+        ctx.globalAlpha = tint.opacity;
+        ctx.fillStyle = tint.color;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+      }
 
       // Vignette, as on screen.
       const vg = ctx.createRadialGradient(w / 2, h * 0.55, Math.min(w, h) * 0.45, w / 2, h * 0.55, Math.max(w, h) * 0.75);
@@ -269,6 +349,10 @@ export function createRecorder(opts: {
         lastCaption = id;
         captionSince = performance.now();
       }
+      if (titleCard) {
+        if (!cardSince) cardSince = performance.now();
+        drawTitleCard(Math.min(1, (performance.now() - cardSince) / 400));
+      } else cardSince = 0;
       if (head) {
         const p = toOut(head);
         drawHead(p.x, p.y, head.rotation);

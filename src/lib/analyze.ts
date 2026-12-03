@@ -1,26 +1,27 @@
-import { cameraProbePoints, cameraRig, planCameraAltitudes, type CameraRig } from "./camera";
+import { CAMERA_STYLES, cameraProbePoints, cameraRig, planCameraAltitudes, type CameraRig, type CameraStyle } from "./camera";
 import { buildCues } from "./captions";
 import { lateralSlopes, sampleElevations } from "./dem";
 import { parseGpx } from "./gpx";
-import { fetchOsmWater, osmWaterWaypoints } from "./osm";
+import { fetchOsm, osmPlaces, osmWaterWaypoints } from "./osm";
 import { buildProfile, withElevation } from "./profile";
 import { detectSegments } from "./segments";
-import type { Cue, Profile, Segments, Waypoint } from "./types";
+import type { Cue, Place, Profile, Segments, Waypoint } from "./types";
 
 export interface AnalyzedTrack {
   name: string;
   profile: Profile;
   segments: Segments;
   cues: Cue[];
-  rig: CameraRig;
-  /** Planned camera altitude per profile sample, metres above sea level. */
-  cameraAlt: number[];
+  /** Per camera style: the rig and its planned altitude per profile sample, metres above sea level. */
+  cameras: Record<CameraStyle, { rig: CameraRig; alt: number[] }>;
   bounds: [[number, number], [number, number]];
   /** Where the water stops came from; "osm" means the map must credit OpenStreetMap. */
   waterSource: "gpx" | "osm" | "none";
   /** Kept so segments can be re-detected when OpenStreetMap water arrives later. */
   waypoints: Waypoint[];
   lateralSlope: number[] | null;
+  /** Named landmarks near the route, once OpenStreetMap has answered. */
+  places: Place[];
 }
 
 /** Terrain lookups are a bonus (exposure, missing elevation); never hold the flyover hostage. */
@@ -39,10 +40,13 @@ export async function analyzeGpx(xml: string, fallbackName: string): Promise<Ana
     if (ele && ele.every(Number.isFinite)) profile = withElevation({ ...profile, ele }, true);
   }
 
-  const rig = cameraRig(profile.total);
+  // One terrain lookup for every style's probe points, so switching style mid-flight is instant.
+  const styles = Object.keys(CAMERA_STYLES) as CameraStyle[];
+  const rigs = styles.map((st) => cameraRig(profile.total, st));
+  const probes = rigs.map((rig) => cameraProbePoints(profile, rig));
   const [lateralSlope, probeGround] = await Promise.all([
     withTimeout(lateralSlopes(profile).catch(() => null), DEM_TIMEOUT_MS),
-    withTimeout(sampleElevations(cameraProbePoints(profile, rig)).catch(() => null), DEM_TIMEOUT_MS),
+    withTimeout(sampleElevations(probes.flat()).catch(() => null), DEM_TIMEOUT_MS),
   ]);
   const segments = detectSegments(profile, { waypoints: gpx.waypoints, lateralSlope });
   const name = gpx.name ?? fallbackName.replace(/\.gpx$/i, "").replace(/[-_]+/g, " ");
@@ -60,27 +64,41 @@ export async function analyzeGpx(xml: string, fallbackName: string): Promise<Ana
     profile,
     segments,
     cues: buildCues(profile, segments, name),
-    rig,
-    cameraAlt: planCameraAltitudes(profile, rig, probeGround),
+    cameras: Object.fromEntries(
+      styles.map((st, i) => {
+        const from = probes.slice(0, i).reduce((n, pr) => n + pr.length, 0);
+        const ground = probeGround ? probeGround.slice(from, from + probes[i].length) : null;
+        return [st, { rig: rigs[i], alt: planCameraAltitudes(profile, rigs[i], ground) }];
+      }),
+    ) as AnalyzedTrack["cameras"],
     bounds: [[minLng, minLat], [maxLng, maxLat]],
     waterSource: segments.water.length ? "gpx" : "none",
     waypoints: gpx.waypoints,
     lateralSlope,
+    places: [],
   };
 }
 
 /**
- * For a track whose GPX has no water stops, look them up on OpenStreetMap. This can take tens of
- * seconds when Overpass is busy, so it runs after the flyover has started, like the Claude captions.
- * Resolves to the upgraded track, or null when the GPX already had water or OSM found none on the route.
+ * Ask OpenStreetMap for named landmarks near the route and, when the GPX has no water stops, for
+ * water. Overpass can take tens of seconds when busy, so this runs after the flyover has started,
+ * like the Claude captions. Resolves to the upgraded track, or null when OSM added nothing.
  */
-export async function withOsmWater(track: AnalyzedTrack, signal?: AbortSignal): Promise<AnalyzedTrack | null> {
-  if (track.waterSource !== "none") return null;
-  const sources = await fetchOsmWater(track.profile.coords, signal);
-  const waypoints = [...track.waypoints, ...osmWaterWaypoints(track.profile, sources)];
-  const segments = detectSegments(track.profile, { waypoints, lateralSlope: track.lateralSlope });
-  if (!segments.water.length) return null;
-  return { ...track, segments, cues: buildCues(track.profile, segments, track.name), waterSource: "osm", waypoints };
+export async function withOsm(track: AnalyzedTrack, signal?: AbortSignal): Promise<AnalyzedTrack | null> {
+  const data = await fetchOsm(track.profile.coords, signal);
+  const places = osmPlaces(track.profile, data.places);
+  let { segments, waypoints, waterSource } = track;
+  if (waterSource === "none" && data.water.length) {
+    const withWater = [...waypoints, ...osmWaterWaypoints(track.profile, data.water)];
+    const s = detectSegments(track.profile, { waypoints: withWater, lateralSlope: track.lateralSlope });
+    if (s.water.length) {
+      segments = s;
+      waypoints = withWater;
+      waterSource = "osm";
+    }
+  }
+  if (!places.length && waterSource === track.waterSource) return null;
+  return { ...track, segments, waypoints, waterSource, places, cues: buildCues(track.profile, segments, track.name, places) };
 }
 
 /** Identifies a caption's meaning: an upgrade only applies if the facts it was written from still match. */

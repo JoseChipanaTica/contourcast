@@ -19,6 +19,20 @@ export interface Waypoint {
   source?: "gpx" | "osm";
 }
 
+/** A named landmark near the route, from OpenStreetMap. */
+export interface Place {
+  name: string;
+  kind: "peak" | "saddle" | "pass" | "hut" | "lake";
+  lng: number;
+  lat: number;
+  /** Elevation from OSM's `ele` tag, metres, when tagged. */
+  ele?: number;
+  /** Distance along the route where it is closest, metres. */
+  at: number;
+  /** How far off the route it is, metres. */
+  offset: number;
+}
+
 export interface ParsedGpx {
   name?: string;
   points: TrackPoint[];
@@ -42,6 +56,8 @@ export interface Profile {
   maxEle: number;
   /** False when the source track had no usable elevation (filled later from DEM). */
   hasElevation: boolean;
+  /** Epoch ms per sample, when every GPX point had a <time>. */
+  time?: number[];
 }
 
 export interface Climb {
@@ -110,7 +126,9 @@ export type CueKind =
   | "water"
   | "exposure"
   | "summit"
-  | "finish";
+  | "finish"
+  /** Written by the user in the caption editor. */
+  | "note";
 
 /** One caption tied to a position on the route. */
 export interface Cue {

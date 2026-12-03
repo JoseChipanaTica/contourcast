@@ -1,4 +1,5 @@
-import type { Cue, CueKind, Profile, Segments } from "./types";
+import { formatHours, movingHours, seriesAt } from "./effort";
+import type { Cue, CueKind, Place, Profile, Segments } from "./types";
 
 const MAX_CUES = 14;
 /** Steep switchback terrain can light up many short sections; call out only the longest. */
@@ -10,6 +11,10 @@ const CAPTION_MIN_CLIMB_M = 60;
 const CAPTION_MIN_DESCENT_M = 150;
 const CAPTION_STEEP_DESCENT = -0.12;
 const CAPTION_MIN_STEEP_DESCENT_M = 100;
+/** A landmark this close (along and off the route) can be named in a caption. */
+const PLACE_NEAR_M = 350;
+/** Climbs that take at least this long say how long. */
+const SAY_DURATION_H = 0.25;
 
 /** Lower number wins when there are too many cues. */
 const PRIORITY: Record<CueKind, number> = {
@@ -21,6 +26,7 @@ const PRIORITY: Record<CueKind, number> = {
   exposure: 5,
   descent: 6,
   finish: 7,
+  note: 8,
 };
 
 export function formatDistance(m: number): string {
@@ -41,9 +47,18 @@ function climbAdjective(gain: number, avgGrade: number): string {
   return "Short";
 }
 
-export function buildCues(p: Profile, s: Segments, name?: string): Cue[] {
+/** The landmark nearest a point on the route, if one is close enough to name. */
+function placeNear(places: Place[], at: number, kinds?: Place["kind"][]): Place | undefined {
+  return places
+    .filter((pl) => (!kinds || kinds.includes(pl.kind)) && Math.abs(pl.at - at) <= PLACE_NEAR_M && pl.offset <= PLACE_NEAR_M)
+    .sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0];
+}
+
+export function buildCues(p: Profile, s: Segments, name?: string, places: Place[] = []): Cue[] {
   const cues: Cue[] = [];
   const title = name?.trim() || "This route";
+  const hours = movingHours(p);
+  const hoursBetween = (a: number, b: number) => seriesAt(p, hours, b) - seriesAt(p, hours, a);
 
   cues.push({
     id: "start",
@@ -63,18 +78,24 @@ export function buildCues(p: Profile, s: Segments, name?: string): Cue[] {
 
   for (const c of s.climbs) {
     if (c.gain < CAPTION_MIN_CLIMB_M) continue;
+    const h = hoursBetween(c.start, c.end);
+    const top = placeNear(places, c.end, ["peak", "saddle", "pass", "hut"]);
     cues.push({
       id: c.id,
       kind: "climb",
       at: c.start,
       text: `${climbAdjective(c.gain, c.avgGrade)} ${roundGain(c.gain)} m climb starts here`,
-      detail: `${formatDistance(c.end - c.start)} at ${pct(c.avgGrade)} avg · max ${pct(c.maxGrade)}`,
+      detail:
+        `${formatDistance(c.end - c.start)} at ${pct(c.avgGrade)} avg · max ${pct(c.maxGrade)}` +
+        (h >= SAY_DURATION_H ? ` · ~${formatHours(h)}` : ""),
       facts: {
         gain_m: Math.round(c.gain),
         length_km: km1(c.end - c.start),
         avg_grade_pct: Math.round(c.avgGrade * 100),
         max_grade_pct: Math.round(c.maxGrade * 100),
         top_elevation_m: Math.round(c.topEle),
+        moving_time_min: Math.round(h * 60),
+        ...(top ? { top_place_name: top.name } : {}),
       },
     });
   }
@@ -158,13 +179,26 @@ export function buildCues(p: Profile, s: Segments, name?: string): Cue[] {
     });
   }
 
+  const peak = placeNear(places, s.summit.at, ["peak"]);
   cues.push({
     id: "summit",
     kind: "summit",
     at: s.summit.at,
-    text: `High point: ${Math.round(s.summit.ele)} m`,
-    facts: { elevation_m: Math.round(s.summit.ele), at_km: km1(s.summit.at) },
+    text: peak ? `${peak.name}: ${Math.round(s.summit.ele)} m` : `High point: ${Math.round(s.summit.ele)} m`,
+    facts: {
+      elevation_m: Math.round(s.summit.ele),
+      at_km: km1(s.summit.at),
+      moving_time_from_start_min: Math.round(seriesAt(p, hours, s.summit.at) * 60),
+      ...(peak ? { peak_name: peak.name } : {}),
+    },
   });
+
+  // Let Claude use real landmark names near other moments (a pass at a false summit, a hut by water).
+  for (const cue of cues) {
+    if (cue.kind === "start" || cue.kind === "summit") continue;
+    const near = placeNear(places, cue.at);
+    if (near && near.name !== cue.facts.source_name) cue.facts.nearby_place = `${near.name} (${near.kind})`;
+  }
 
   if (p.total - s.summit.at > 300) {
     cues.push({

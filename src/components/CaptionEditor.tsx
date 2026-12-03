@@ -1,0 +1,93 @@
+"use client";
+
+import { useState } from "react";
+import { formatDistance } from "@/lib/captions";
+import type { Cue } from "@/lib/types";
+import { CUE_STYLE } from "./theme";
+
+export interface CaptionEdits {
+  onEdit: (id: string, change: { text: string; detail?: string }) => void;
+  onDelete: (id: string) => void;
+  onAdd: (at: number, text: string) => void;
+}
+
+/** Side drawer: rewrite or remove any caption, or add your own at the camera's position. */
+export function CaptionEditor({
+  cues,
+  getPosition,
+  onClose,
+  onEdit,
+  onDelete,
+  onAdd,
+}: CaptionEdits & { cues: Cue[]; getPosition: () => number; onClose: () => void }) {
+  const [draft, setDraft] = useState("");
+  const field = "w-full rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-sm text-white outline-none focus:border-lime/70";
+
+  return (
+    <aside className="glass absolute bottom-3 right-3 top-[76px] z-30 flex w-[min(380px,calc(100%-1.5rem))] flex-col rounded-2xl shadow-[0_20px_50px_rgb(0_0_0/0.5)]">
+      <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+        <h2 className="font-display text-base font-bold">Captions</h2>
+        <button onClick={onClose} className="rounded-full px-2.5 py-1 text-sm text-white/70 hover:bg-white/10 hover:text-white">
+          Done
+        </button>
+      </header>
+
+      <form
+        className="grid gap-2 border-b border-white/10 px-4 py-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!draft.trim()) return;
+          onAdd(getPosition(), draft.trim());
+          setDraft("");
+        }}
+      >
+        <label htmlFor="new-caption" className="text-xs text-white/60">
+          Add a caption where the camera is now (drag the profile to move it)
+        </label>
+        <div className="flex gap-2">
+          <input id="new-caption" value={draft} maxLength={60} onChange={(e) => setDraft(e.target.value)} placeholder="Where I lost my sunglasses" className={field} />
+          <button type="submit" className="shrink-0 rounded-lg bg-lime px-3 text-sm font-semibold text-lime-ink hover:brightness-110">
+            Add
+          </button>
+        </div>
+      </form>
+
+      <ol className="flex-1 space-y-2 overflow-y-auto px-4 py-3">
+        {cues.map((c) => (
+          <li key={c.id} className="rounded-xl bg-white/[0.04] p-2.5">
+            <div className="mb-1.5 flex items-center gap-2 text-[11px]">
+              <span className="h-2 w-2 rotate-45" style={{ background: CUE_STYLE[c.kind].color }} />
+              <span className="font-mono uppercase tracking-[0.14em]" style={{ color: CUE_STYLE[c.kind].color }}>
+                {CUE_STYLE[c.kind].label}
+              </span>
+              <span className="font-mono text-white/45">{formatDistance(c.at)}</span>
+              <button onClick={() => onDelete(c.id)} className="ml-auto rounded px-1.5 text-white/45 hover:text-rose" aria-label={`Remove caption: ${c.text}`}>
+                Remove
+              </button>
+            </div>
+            {/* Keyed on the text so a Claude rewrite arriving later refreshes the field. */}
+            <input
+              key={`t-${c.text}`}
+              defaultValue={c.text}
+              maxLength={60}
+              aria-label="Caption"
+              onBlur={(e) => e.target.value.trim() && e.target.value !== c.text && onEdit(c.id, { text: e.target.value.trim(), detail: c.detail })}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              className={`${field} font-semibold`}
+            />
+            <input
+              key={`d-${c.detail ?? ""}`}
+              defaultValue={c.detail ?? ""}
+              maxLength={90}
+              aria-label="Detail line"
+              placeholder="Detail line (optional)"
+              onBlur={(e) => e.target.value !== (c.detail ?? "") && onEdit(c.id, { text: c.text, detail: e.target.value.trim() || undefined })}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              className={`${field} mt-1.5 font-mono text-xs text-white/80`}
+            />
+          </li>
+        ))}
+      </ol>
+    </aside>
+  );
+}

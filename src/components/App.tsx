@@ -2,8 +2,8 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { analyzeGpx, cueKey, fetchAiCaptions, withOsmWater, type AnalyzedTrack } from "@/lib/analyze";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { analyzeGpx, cueKey, fetchAiCaptions, withOsm, type AnalyzedTrack } from "@/lib/analyze";
 import type { Cue } from "@/lib/types";
 
 const Stage = dynamic(() => import("./Stage"), {
@@ -20,11 +20,55 @@ const SAMPLE = { url: "/samples/mount-whitney.gpx", name: "Mount Whitney Trail" 
 type State =
   | { status: "idle"; error?: string }
   | { status: "analyzing"; name: string }
-  | { status: "ready"; track: AnalyzedTrack; cues: Cue[]; ai: "pending" | "claude" | "template"; key: number };
+  | {
+      status: "ready";
+      track: AnalyzedTrack;
+      cues: Cue[];
+      ai: "pending" | "claude" | "template";
+      key: number;
+      /** The user's rewrites (null = removed), applied on top of whatever the cues currently say. */
+      overrides: Record<string, { text: string; detail?: string } | null>;
+      /** Captions the user added; never sent to Claude. */
+      notes: Cue[];
+    };
+
+type Ready = Extract<State, { status: "ready" }>;
+
+/** What the flyover shows: generated captions with the user's edits on top, plus their own notes. */
+function shownCues(s: Ready): Cue[] {
+  const edited = s.cues.flatMap((c) => {
+    const o = s.overrides[c.id];
+    if (o === null) return [];
+    return o ? [{ ...c, text: o.text, detail: o.detail }] : [c];
+  });
+  return [...edited, ...s.notes].sort((a, b) => a.at - b.at);
+}
 
 export default function App() {
   const [state, setState] = useState<State>({ status: "idle" });
   const [dragging, setDragging] = useState(false);
+  const cues = useMemo(() => (state.status === "ready" ? shownCues(state) : []), [state]);
+
+  const editReady = useCallback((fn: (s: Ready) => Partial<Ready>) => {
+    setState((s) => (s.status === "ready" ? { ...s, ...fn(s) } : s));
+  }, []);
+  const edits = useMemo(
+    () => ({
+      onEdit: (id: string, change: { text: string; detail?: string }) =>
+        editReady((s) =>
+          s.notes.some((n) => n.id === id)
+            ? { notes: s.notes.map((n) => (n.id === id ? { ...n, ...change } : n)) }
+            : { overrides: { ...s.overrides, [id]: change } },
+        ),
+      onDelete: (id: string) =>
+        editReady((s) =>
+          s.notes.some((n) => n.id === id) ? { notes: s.notes.filter((n) => n.id !== id) } : { overrides: { ...s.overrides, [id]: null } },
+        ),
+      onAdd: (at: number, text: string) =>
+        editReady((s) => ({ notes: [...s.notes, { id: `note-${Date.now()}`, kind: "note" as const, at, text, facts: {} }] })),
+    }),
+    [editReady],
+  );
   const aiAbort = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -39,11 +83,11 @@ export default function App() {
       return;
     }
     const key = Date.now();
-    setState({ status: "ready", track, cues: track.cues, ai: "pending", key });
+    setState({ status: "ready", track, cues: track.cues, ai: "pending", key, overrides: {}, notes: [] });
 
     const abort = new AbortController();
     aiAbort.current = abort;
-    const update = (fn: (s: Extract<State, { status: "ready" }>) => State) =>
+    const update = (fn: (s: Ready) => State) =>
       setState((s) => (s.status === "ready" && s.key === key ? fn(s) : s));
 
     // What Claude wrote, keyed by cue id + facts so it survives the cue list being rebuilt below.
@@ -67,7 +111,7 @@ export default function App() {
 
     // No water in the GPX: look it up on OpenStreetMap, rebuild the cues, keep what Claude already
     // wrote and ask it only about the new ones.
-    withOsmWater(track, abort.signal)
+    withOsm(track, abort.signal)
       .then(async (upgraded) => {
         if (!upgraded) return;
         update((s) => ({ ...s, track: upgraded, cues: applyWritten(upgraded.cues) }));
@@ -141,9 +185,10 @@ export default function App() {
         <Stage
           key={state.key}
           track={state.track}
-          cues={state.cues}
+          cues={cues}
           aiStatus={state.ai}
           onNewTrack={() => setState({ status: "idle" })}
+          edits={edits}
         />
       ) : (
         <Landing
