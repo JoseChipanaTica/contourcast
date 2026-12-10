@@ -61,8 +61,9 @@ that makes that moment better.
   (default: the browser's language, saved as `cc-lang`). `/api/captions` gets `language` and Claude writes all
   three lines in it; `/api/narration?lang=` tells the voice. Changing it re-asks Claude for the whole track;
   shared links keep their captions. Template captions and the UI stay English; the caption kind label follows.
-- Photos: `lib/photos.ts` places them (GPS within 300 m of the track, else EXIF time against the track's times,
-  else the camera's position); `components/photos.ts` reads EXIF with `exifr` and keeps a scaled copy as an object
+- Photos: `lib/photos.ts` places them (GPS within 300 m of the track, else EXIF time against the track's times — with
+  no zone tag, `cameraZone` picks the offset that fits the batch to the hike, never the browser's zone —
+  else the camera's position); `components/photos.ts` reads EXIF with `exifr` (HEIC outside Safari decodes with `heic-to`, LGPL, loaded on demand) and keeps a scaled copy as an object
   URL (never uploaded). They're `kind: "photo"` cues kept with the notes, so never sent to Claude or narrated;
   `PhotoPrint` shows only the picture in its own slot (photos have their own queue, beside the captions),
   `.photo-pin` markers mark them on the map, and recordings draw both.

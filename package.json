@@ -22,6 +22,7 @@
     "ai": "7.0.177",
     "exifr": "7.1.3",
     "fit-file-parser": "6.2.10",
+    "heic-to": "1.6.7",
     "maplibre-gl": "^6.18.0",
     "next": "16.4.6",
     "react": "19.3.0",

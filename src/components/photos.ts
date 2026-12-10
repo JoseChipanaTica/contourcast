@@ -13,17 +13,28 @@ export interface ReadPhoto {
   clock?: string;
 }
 
+const isHeicFile = (f: File) => /^image\/hei[cf]/.test(f.type) || /\.hei[cf]$/i.test(f.name);
+
+/**
+ * Only Safari decodes HEIC (what iPhones shoot), so elsewhere libheif does it in a worker. It's a few MB,
+ * so it's fetched the first time a HEIC photo needs it.
+ */
+async function decodeHeic(file: File): Promise<ImageBitmap | null> {
+  const { heicTo } = await import("heic-to");
+  return heicTo({ blob: file, type: "bitmap" }).catch(() => null);
+}
+
 export const isImageFile = (f: File) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif|avif)$/i.test(f.name);
 
 /**
  * Reads a photo in the browser: where and when it was taken (EXIF), and a scaled-down copy as an object
- * URL. Nothing is uploaded. Null when the browser can't decode it (HEIC outside Safari, a broken file).
+ * URL. Nothing is uploaded. Null when it can't be decoded (a broken file).
  */
 export async function readPhoto(file: File): Promise<ReadPhoto | null> {
   const [gps, tags, bitmap] = await Promise.all([
     exifr.gps(file).catch(() => undefined),
     exifr.parse(file, { pick: ["DateTimeOriginal", "OffsetTimeOriginal"], reviveValues: false }).catch(() => undefined),
-    createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null),
+    createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => (isHeicFile(file) ? decodeHeic(file) : null)),
   ]);
   if (!bitmap) return null;
 
@@ -39,7 +50,7 @@ export async function readPhoto(file: File): Promise<ReadPhoto | null> {
   if (!blob) return null;
 
   const raw = tags?.DateTimeOriginal as string | undefined;
-  const time = exifTime(raw, tags?.OffsetTimeOriginal as string | undefined) ?? undefined;
+  const when = exifTime(raw, tags?.OffsetTimeOriginal as string | undefined);
   const position = gps && Number.isFinite(gps.longitude) && Number.isFinite(gps.latitude) ? ([gps.longitude, gps.latitude] as [number, number]) : undefined;
-  return { url: URL.createObjectURL(blob), width, height, meta: { position, time }, clock: exifClock(raw) };
+  return { url: URL.createObjectURL(blob), width, height, meta: { position, ...when }, clock: exifClock(raw) };
 }

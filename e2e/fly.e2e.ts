@@ -101,6 +101,14 @@ test("a photo with a GPS tag lands on the route with a pin", async ({ page }) =>
   await expect(page.locator(".photo-pin")).toHaveCount(1);
 });
 
+test("an iPhone HEIC photo is decoded and placed too, even where the browser can't read HEIC", async ({ page }) => {
+  await flySample(page);
+  await page.getByRole("button", { name: "Edit captions" }).click();
+  await page.locator('input[aria-label="Add photos"]').setInputFiles("e2e/fixtures/photo-gps.heic");
+  await expect(page.locator("aside li").filter({ hasText: "5.2 km · GPS" })).toHaveCount(1);
+  await expect(page.locator(".photo-pin")).toHaveCount(1);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 

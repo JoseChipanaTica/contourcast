@@ -6,7 +6,7 @@ import { analyzeGpx, analyzeProfile, analyzeTrack, cueKey, fetchAiCaptions, with
 import { decodeShare, encodeShare, shareFragment } from "@/lib/share";
 import { formatDistance } from "@/lib/captions";
 import { parseTrackFile } from "@/lib/formats";
-import { photoTitle, placePhoto, type PhotoMeta } from "@/lib/photos";
+import { photoTitle, placePhotos, type PhotoMeta } from "@/lib/photos";
 import type { StravaPhoto } from "@/lib/strava";
 import { eleAt } from "@/lib/profile";
 import { ImportScreen } from "./ImportScreen";
@@ -94,7 +94,7 @@ export default function App() {
           if (!isImageFile(f)) return null;
           const p = await readPhoto(f);
           // EXIF first; what the source told us (Strava's location and time) fills the gaps.
-          return p && { ...p, meta: { position: p.meta.position ?? known[i]?.position, time: p.meta.time ?? known[i]?.time } };
+          return p && { ...p, meta: { ...p.meta, position: p.meta.position ?? known[i]?.position, time: p.meta.time ?? known[i]?.time } };
         }),
       )
     ).filter((p) => p !== null);
@@ -105,8 +105,9 @@ export default function App() {
       if (s.status === "idle") return { status: "idle", error: "Drop your track first, then your photos on top of the flyover." };
       if (s.status !== "ready") return s;
       const { profile, places } = s.track;
+      const placements = placePhotos(profile, read.map((p) => p.meta));
       const photos: Cue[] = read.map((p, i) => {
-        const placed = placePhoto(profile, p.meta);
+        const placed = placements[i];
         const d = placed?.at ?? at;
         const text = photoTitle(d, places, lang);
         const detail = [p.clock, formatDistance(d), `${Math.round(eleAt(profile, d)).toLocaleString("en-US")} m`].filter(Boolean).join(" · ");
